@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@sveltejs/adapter-node": "^5.5.8",
     "@xmldom/xmldom": "0.8.15",
     "dompurify": "3.4.17",
