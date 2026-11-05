@@ -19,6 +19,25 @@ export const mock: Adapter = {
   async verify() {},
   async *generate(_cred, req: GenRequest, signal: AbortSignal): AsyncIterable<GenEvent> {
     const last = [...req.history].reverse().find((t) => t.role === 'user')?.text ?? '';
+    // test hook: "[[tool name {json}]]" in the user's message makes the mock call that tool once,
+    // then answer with what the tool returned (exercises the real tool loop without API spend)
+    const asked = [...last.matchAll(/\[\[tool ([\w.-]+)\s*(\{.*?\})?\]\]/g)].filter((m) => req.tools?.some((t) => t.name === m[1]));
+    if (asked.length && !req.steps?.length) {
+      await sleep(30, signal);
+      yield { type: 'text', delta: 'Let me check. ' };
+      const calls = asked.map((m, i) => ({ id: `mock_call_${i}_${Date.now().toString(36)}`, name: m[1], input: m[2] ? JSON.parse(m[2]) : {} }));
+      yield { type: 'done', stop: 'tool_use', usage: {}, native: { kind: 'mock', content: [] }, calls };
+      return;
+    }
+    if (req.steps?.length) {
+      const results = req.steps.flatMap((s) => s.results);
+      for (const r of results) {
+        await sleep(30, signal);
+        yield { type: 'text', delta: `${r.isError ? 'The tool failed' : 'The tool said'}: ${r.content.slice(0, 200)}\n\n` };
+      }
+      yield { type: 'done', stop: 'end_turn', usage: {}, native: null };
+      return;
+    }
     const plan = planFor(last);
     const tick = req.model === 'mock-slow' ? 120 : 18;
     for (const th of plan.thoughts) { await sleep(tick * 6, signal); yield { type: 'thinking', delta: (th.endsWith('.') ? th : th + '.') + ' ' }; }

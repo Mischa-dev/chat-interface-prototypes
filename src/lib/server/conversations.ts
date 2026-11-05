@@ -9,7 +9,7 @@ const SNAPSHOT_LIMIT = 400;
 export interface MsgRow {
   id: string; conversation_id: string; role: 'user' | 'assistant' | 'system'; author: string; text: string; thinking: string | null;
   state: 'thinking' | 'streaming' | 'done' | 'stopped'; model_id: string | null; run_id: string | null; delivery: 'queued' | 'steered' | null;
-  error: string | null; reactions: string[]; edited: boolean; created_at: Date; native: unknown; seq: string; superseded_at: Date | null;
+  error: string | null; reactions: string[]; edited: boolean; created_at: Date; native: unknown; seq: string; superseded_at: Date | null; parts: unknown[];
 }
 interface ConvRow { id: string; kind: 'chat' | 'persona' | 'group'; title: string; members: string[]; pinned: boolean; settings: Record<string, unknown>; updated_at: Date }
 
@@ -27,7 +27,8 @@ export const toMsg = (m: MsgRow) => ({
   reactions: m.reactions?.length ? m.reactions : undefined,
   edited: m.edited || undefined,
   error: m.error ?? undefined,
-  runId: m.run_id ?? undefined
+  runId: m.run_id ?? undefined,
+  parts: m.parts?.length ? m.parts : undefined
 });
 
 export const toThread = (c: ConvRow, messages: ReturnType<typeof toMsg>[] = []) => ({

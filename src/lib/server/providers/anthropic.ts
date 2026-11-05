@@ -4,7 +4,7 @@
  *  - assistant turns are replayed with their native content blocks unchanged (thinking signatures)
  *  - history is append-only; a stopped (aborted) reply is replayed as plain text only */
 import Anthropic from '@anthropic-ai/sdk';
-import type { Adapter, Credentials, GenEvent, GenRequest, HistoryTurn, ModelDescriptor } from './types';
+import type { Adapter, Credentials, GenEvent, GenRequest, HistoryTurn, ModelDescriptor, Step, ToolCall } from './types';
 
 const ALL = ['low', 'medium', 'high', 'max'] as const;
 const MODELS: ModelDescriptor[] = [
@@ -20,18 +20,32 @@ const client = (c: Credentials) => new Anthropic({ apiKey: c.apiKey ?? undefined
 type Block = Anthropic.Beta.Messages.BetaContentBlockParam;
 type Msg = Anthropic.Beta.Messages.BetaMessageParam;
 
+/** one tool loop round: the assistant's blocks (incl. tool_use) then a user turn with the results */
+function stepTurns(steps: Step[]): Msg[] {
+  const out: Msg[] = [];
+  for (const st of steps) {
+    out.push({ role: 'assistant', content: st.native as Block[] });
+    out.push({ role: 'user', content: st.results.map((r) => ({ type: 'tool_result' as const, tool_use_id: r.id, content: r.content, ...(r.isError ? { is_error: true } : {}) })) });
+  }
+  return out;
+}
+
 function toMessages(history: HistoryTurn[]): Msg[] {
   const out: Msg[] = [];
-  for (const t of history) {
-    const blocks: Block[] =
-      t.role === 'assistant' && t.native?.kind === 'anthropic' && Array.isArray(t.native.content)
-        ? (t.native.content as Block[])
-        : t.text ? [{ type: 'text', text: t.text }] : [];
-    if (!blocks.length) continue;
+  const push = (role: 'user' | 'assistant', blocks: Block[]) => {
+    if (!blocks.length) return;
     const last = out[out.length - 1];
     // consecutive same-role turns (e.g. two queued messages) become one turn
-    if (last && last.role === t.role) last.content = [...(last.content as Block[]), ...blocks];
-    else out.push({ role: t.role, content: blocks });
+    if (last && last.role === role) last.content = [...(last.content as Block[]), ...blocks];
+    else out.push({ role, content: blocks });
+  };
+  for (const t of history) {
+    const n = t.role === 'assistant' && t.native?.kind === 'anthropic' ? t.native : null;
+    if (n && Array.isArray(n.content)) {
+      // a complete reply that used tools replays every round exactly, then its final answer
+      for (const m of stepTurns(n.steps ?? [])) push(m.role as 'user' | 'assistant', m.content as Block[]);
+      push('assistant', n.content as Block[]);
+    } else push(t.role, t.text ? [{ type: 'text', text: t.text }] : []);
   }
   return out;
 }
@@ -49,7 +63,8 @@ export const anthropic: Adapter = {
       stream: true,
       thinking: { type: 'adaptive', display: 'summarized' },
       output_config: { effort: req.effort ?? 'medium' },
-      messages: toMessages(req.history),
+      messages: [...toMessages(req.history), ...stepTurns(req.steps ?? [])],
+      ...(req.tools?.length ? { tools: req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema as Anthropic.Beta.Messages.BetaTool.InputSchema })) } : {}),
       ...(req.system ? { system: req.system } : {}),
       ...(FALLBACK.has(req.model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {})
     } as Anthropic.Beta.Messages.MessageCreateParamsStreaming;
@@ -63,7 +78,9 @@ export const anthropic: Adapter = {
     }
     const final = await stream.finalMessage();
     const u = final.usage;
+    const calls: ToolCall[] = final.content.filter((b) => b.type === 'tool_use').map((b) => ({ id: (b as { id: string }).id, name: (b as { name: string }).name, input: (b as { input: unknown }).input }));
     yield {
+      calls,
       type: 'done',
       stop: final.stop_reason ?? 'end_turn',
       refusal: final.stop_reason === 'refusal' ? (final.stop_details as { explanation?: string } | null)?.explanation ?? 'The model declined this request.' : undefined,

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import Parts from './parts/Parts.svelte';
   import { reaction } from './reactions';
   import Avatar from './Avatar.svelte';
   import Thinking from './Thinking.svelte';
@@ -159,6 +160,7 @@
           {#key burst}{#if burst}<span class="burst" aria-hidden="true"><Icon name="heart" size={40} stroke={1.5} /></span>{/if}{/key}
         </div>
         {#if m.artifact}<ArtifactCard {m} />{/if}
+        {#if m.parts?.length}<Parts parts={m.parts} message={m} />{/if}
         {#if m.reactions?.length}
           <div class="reacts">{#each m.reactions as r (r)}{@const rx = reaction(r)}<button type="button" in:pop={{ from: 0.2 }} onclick={() => chat.react(m.id, r)} aria-label="Remove {rx?.label ?? r} reaction" title={rx?.label}>{#if rx}<Icon name={rx.icon} size={13} />{:else}{r}{/if}</button>{/each}</div>
         {/if}

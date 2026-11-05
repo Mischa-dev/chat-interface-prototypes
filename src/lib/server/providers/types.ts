@@ -22,9 +22,19 @@ export interface ModelDescriptor {
 export interface HistoryTurn {
   role: 'user' | 'assistant';
   text: string;
-  /** provider-native content for exact replay (e.g. Anthropic content blocks incl. thinking signatures) */
-  native?: { kind: ConnectionKind; content: unknown } | null;
+  /** provider-native content for exact replay (e.g. Anthropic content blocks incl. thinking signatures).
+   * A reply that used tools also carries its steps (each step's assistant output + tool results). */
+  native?: NativeReply | null;
 }
+
+export interface NativeReply { kind: ConnectionKind; content: unknown; steps?: Step[] }
+
+/** a tool the model may call this run (JSON Schema input) */
+export interface ToolSpec { name: string; description: string; inputSchema: Record<string, unknown> }
+export interface ToolCall { id: string; name: string; input: unknown }
+export interface ToolOutcome { id: string; name: string; content: string; isError?: boolean }
+/** one round of the tool loop: what the model produced (native) and what the tools answered */
+export interface Step { native: unknown; calls: ToolCall[]; results: ToolOutcome[] }
 
 export interface GenRequest {
   model: string;
@@ -32,6 +42,10 @@ export interface GenRequest {
   history: HistoryTurn[];
   effort?: Effort;
   maxTokens: number;
+  /** tools offered this run (frozen at acceptance) */
+  tools?: ToolSpec[];
+  /** earlier rounds of this same run's tool loop, replayed natively by the adapter */
+  steps?: Step[];
 }
 
 export interface Usage { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; reasoning?: number }
@@ -39,7 +53,7 @@ export interface Usage { input?: number; output?: number; cacheRead?: number; ca
 export type GenEvent =
   | { type: 'thinking'; delta: string }
   | { type: 'text'; delta: string }
-  | { type: 'done'; stop: string; usage: Usage; native: { kind: ConnectionKind; content: unknown } | null; refusal?: string };
+  | { type: 'done'; stop: string; usage: Usage; native: NativeReply | null; refusal?: string; calls?: ToolCall[] };
 
 export interface Credentials { apiKey: string | null; baseUrl: string | null }
 

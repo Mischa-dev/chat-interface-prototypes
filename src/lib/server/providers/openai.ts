@@ -1,7 +1,7 @@
 /* OpenAI Responses API via the official SDK. Models are discovered from the account (no guessed
  * names). Assistant turns replay as portable text; the native output items are stored for audit. */
 import OpenAI from 'openai';
-import type { Adapter, Credentials, Effort, GenEvent, GenRequest, ModelDescriptor } from './types';
+import type { Adapter, Credentials, Effort, GenEvent, GenRequest, ModelDescriptor, ToolCall } from './types';
 
 const client = (c: Credentials) => new OpenAI({ apiKey: c.apiKey ?? undefined, baseURL: c.baseUrl ?? undefined, maxRetries: 2 });
 const EFFORT: Record<Effort, 'low' | 'medium' | 'high' | 'xhigh'> = { low: 'low', medium: 'medium', high: 'high', max: 'xhigh' };
@@ -31,16 +31,24 @@ export const openai: Adapter = {
     await client(cred).models.list();
   },
   async *generate(cred: Credentials, req: GenRequest, signal: AbortSignal): AsyncIterable<GenEvent> {
-    const input = req.history
+    const input: OpenAI.Responses.ResponseInputItem[] = req.history
       .filter((t) => t.text)
       .map((t) => ({ role: t.role, content: t.text }) as OpenAI.Responses.EasyInputMessage);
+    // this run's earlier tool rounds: the model's own output items (incl. encrypted reasoning, needed
+    // because nothing is stored server-side), then one function_call_output per call
+    for (const st of req.steps ?? []) {
+      input.push(...(st.native as OpenAI.Responses.ResponseInputItem[]));
+      for (const r of st.results) input.push({ type: 'function_call_output', call_id: r.id, output: r.content });
+    }
     const stream = await client(cred).responses.create(
       {
         model: req.model,
         input,
         stream: true,
         store: false,
+        include: ['reasoning.encrypted_content'],
         max_output_tokens: req.maxTokens,
+        ...(req.tools?.length ? { tools: req.tools.map((t) => ({ type: 'function' as const, name: t.name, description: t.description, parameters: t.inputSchema, strict: false })) } : {}),
         ...(req.system ? { instructions: req.system } : {}),
         reasoning: { effort: EFFORT[req.effort ?? 'medium'], summary: 'auto' }
       },
@@ -59,9 +67,17 @@ export const openai: Adapter = {
     if (!final) throw new Error('OpenAI stream ended before the response completed');
     const u = final.usage;
     const refusedInOutput = final.output?.some((o) => o.type === 'message' && o.content?.some((c) => c.type === 'refusal'));
+    const calls: ToolCall[] = [];
+    for (const o of final.output ?? []) {
+      if (o.type !== 'function_call') continue;
+      let args: unknown = {};
+      try { args = o.arguments ? JSON.parse(o.arguments) : {}; } catch { args = { _invalid_json: o.arguments }; }
+      calls.push({ id: o.call_id, name: o.name, input: args });
+    }
     yield {
+      calls,
       type: 'done',
-      stop: final.status === 'incomplete' ? (final.incomplete_details?.reason ?? 'incomplete') : refusal || refusedInOutput ? 'refusal' : 'end_turn',
+      stop: final.status === 'incomplete' ? (final.incomplete_details?.reason ?? 'incomplete') : refusal || refusedInOutput ? 'refusal' : calls.length ? 'tool_use' : 'end_turn',
       refusal: refusal || refusedInOutput ? 'The model declined this request.' : undefined,
       usage: { input: u?.input_tokens, output: u?.output_tokens, cacheRead: u?.input_tokens_details?.cached_tokens, reasoning: u?.output_tokens_details?.reasoning_tokens },
       native: { kind: 'openai', content: final.output }

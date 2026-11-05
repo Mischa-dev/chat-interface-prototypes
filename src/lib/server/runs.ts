@@ -21,7 +21,8 @@ import { sql, type Tx } from './db';
 import { publish } from './bus';
 import { newId } from './crypto';
 import { resolveModel, credentialsFor, type ConnRow } from './models';
-import { adapterFor, type ConnectionKind, type Effort, type HistoryTurn, type Usage } from './providers';
+import { adapterFor, type ConnectionKind, type Effort, type HistoryTurn, type Step, type Usage, type NativeReply } from './providers';
+import { availableTools, specsFor, runTool, toolByName, type MessagePart } from './tools';
 import { getConversation, toMsg, type MsgRow } from './conversations';
 import { providerError, logFields } from './providers/errors';
 import type { Principal } from './auth';
@@ -29,7 +30,7 @@ import { env } from '$env/dynamic/private';
 
 export type SendMode = 'send' | 'steer' | 'queue' | 'interrupt';
 export interface SendBody { requestId: string; text: string; mode?: SendMode; modelId?: string; effort?: Effort; persona?: { agentId: string; system: string } }
-export interface RunConfig { modelRef: string; connectionId: string; kind: ConnectionKind; model: string; effort: Effort; system?: string; author: string; maxTokens: number }
+export interface RunConfig { modelRef: string; connectionId: string; kind: ConnectionKind; model: string; effort: Effort; system?: string; author: string; maxTokens: number; /** tool names, frozen at acceptance */ tools?: string[] }
 
 const MAX_TEXT = 100_000;
 const MAX_ACTIVE_RUNS = Number(env.NOOK_MAX_ACTIVE_RUNS) || 6; // per workspace
@@ -40,10 +41,11 @@ const HISTORY_CHARS = 600_000; // ~150k tokens of portable text
 const FLUSH_MS = 400;
 const EFFORTS = new Set(['low', 'medium', 'high', 'max']);
 const LENGTH_STOPS = new Set(['max_tokens', 'max_output_tokens', 'length', 'incomplete']);
+const MAX_TOOL_ROUNDS = 10;
 
 interface Live {
   workspaceId: string; conversationId: string; runId: string; msgId: string; cfg: RunConfig;
-  ac: AbortController; text: string; thinking: string; state: 'thinking' | 'streaming';
+  ac: AbortController; text: string; thinking: string; state: 'thinking' | 'streaming'; parts: MessagePart[];
   /** set once a cancel/interrupt/shutdown committed: the executor must not write or publish */
   cancelled: boolean; timedOut: boolean; flushing: Promise<void>;
 }
@@ -68,7 +70,8 @@ async function freeze(p: Principal, kind: string, body: Pick<SendBody, 'modelId'
     modelRef: r.ref, connectionId: r.conn.id, kind: r.conn.kind, model: r.model.id, effort,
     system: persona ? persona.system.slice(0, 8000) : undefined,
     author: persona && /^[\w-]{1,64}$/.test(persona.agentId) ? persona.agentId : 'assistant',
-    maxTokens: 32_000
+    maxTokens: 32_000,
+    tools: await availableTools({ workspaceId: p.workspaceId, conversationKind: kind })
   };
 }
 
@@ -127,8 +130,10 @@ async function cancelInTx(tx: Tx, workspaceId: string, runId: string): Promise<C
   if (!r) return null;
   const L = live.get(runId);
   const text = L ? L.text : null, thinking = L ? L.thinking || null : null;
+  const parts = L ? L.parts.map((p) => (p.type === 'tool' && p.status === 'running' ? { ...p, status: 'error', summary: 'stopped' } : p)) : null;
   const [m] = await tx<MsgRow[]>`update messages set
       text = coalesce(${text}, text), thinking = coalesce(${thinking}, thinking), state = 'stopped', updated_at = now(),
+      parts = coalesce(${parts ? tx.json(parts as never) : null}::jsonb, parts),
       superseded_at = case when coalesce(${text}, text) = '' and coalesce(${thinking}, thinking) is null then now() else null end
     where id = ${r.output_message_id} returning *`;
   return { runId, convId: r.conversation_id, workspaceId, m };
@@ -209,7 +214,7 @@ export async function accept(p: Principal, convId: string, body: SendBody) {
 
 /** register synchronously (so a cancel can always find it), then stream in the background */
 function launch(workspaceId: string, convId: string, runId: string, msg: MsgRow, cfg: RunConfig) {
-  const L: Live = { workspaceId, conversationId: convId, runId, msgId: msg.id, cfg, ac: new AbortController(), text: '', thinking: '', state: 'thinking', cancelled: false, timedOut: false, flushing: Promise.resolve() };
+  const L: Live = { workspaceId, conversationId: convId, runId, msgId: msg.id, cfg, ac: new AbortController(), text: '', thinking: '', state: 'thinking', parts: [], cancelled: false, timedOut: false, flushing: Promise.resolve() };
   live.set(runId, L);
   publish(workspaceId, { type: 'message.upsert', conversationId: convId, message: toMsg(msg) });
   publish(workspaceId, { type: 'run.started', conversationId: convId, run: { id: runId, msgId: msg.id, who: cfg.author, model: cfg.modelRef } });
@@ -241,10 +246,10 @@ async function history(convId: string, beforeMsgId: string): Promise<HistoryTurn
 function flush(L: Live, force = false) {
   L.flushing = L.flushing.then(async () => {
     if (L.cancelled) return;
-    const text = L.text, thinking = L.thinking || null, state = L.state;
+    const text = L.text, thinking = L.thinking || null, state = L.state, parts = structuredClone(L.parts);
     await sql.begin(async (tx) => {
       await tx`select 1 from conversations where id = ${L.conversationId} for no key update`;
-      await tx`update messages set text = ${text}, thinking = ${thinking}, state = ${state}, updated_at = now()
+      await tx`update messages set text = ${text}, thinking = ${thinking}, state = ${state}, parts = ${tx.json(parts as never)}, updated_at = now()
         where id = ${L.msgId} and exists (select 1 from runs where id = ${L.runId} and status = 'running')`;
     });
   }).catch((e) => { if (force) throw e; });
@@ -264,22 +269,62 @@ async function execute(L: Live) {
     const [conn] = await sql<ConnRow[]>`select * from connections where id = ${cfg.connectionId} and workspace_id = ${workspaceId}`;
     if (!conn) throw new Error('This model’s connection was removed.');
     const turns = await history(convId, msgId);
-    const stream = adapterFor(cfg.kind).generate(credentialsFor(conn), { model: cfg.model, system: cfg.system, history: turns, effort: cfg.effort, maxTokens: cfg.maxTokens }, L.ac.signal);
-    let done: { stop: string; usage: Usage; native: unknown; refusal?: string } | null = null;
-    for await (const ev of stream) {
-      if (L.cancelled || L.ac.signal.aborted) break;
-      if (ev.type === 'thinking') {
-        L.thinking += ev.delta; dirty = true;
-        publish(workspaceId, { type: 'delta', conversationId: convId, runId, messageId: msgId, thinking: ev.delta, tlen: L.thinking.length });
-      } else if (ev.type === 'text') {
-        if (L.state === 'thinking') L.state = 'streaming';
-        L.text += ev.delta; dirty = true;
-        publish(workspaceId, { type: 'delta', conversationId: convId, runId, messageId: msgId, text: ev.delta, len: L.text.length, state: L.state });
-      } else if (ev.type === 'done') done = ev;
+    const adapter = adapterFor(cfg.kind);
+    const cred = credentialsFor(conn);
+    const toolNames = (cfg.tools ?? []).filter((n) => toolByName(n));
+    const specs = specsFor(toolNames);
+    const steps: Step[] = [];
+    const usage: Usage = {};
+    let done: { stop: string; usage: Usage; native: NativeReply | null; refusal?: string; calls?: { id: string; name: string; input: unknown }[] } | null = null;
+    const emitText = (delta: string) => {
+      if (L.state === 'thinking') L.state = 'streaming';
+      L.text += delta; dirty = true;
+      publish(workspaceId, { type: 'delta', conversationId: convId, runId, messageId: msgId, text: delta, len: L.text.length, state: L.state });
+    };
+    const publishParts = () => publish(workspaceId, { type: 'parts', conversationId: convId, runId, messageId: msgId, parts: L.parts });
+    // the tool loop: call the model; if it asks for tools, run them and call again with the results
+    for (let round = 0; ; round++) {
+      done = null;
+      let roundText = false;
+      const stream = adapter.generate(cred, { model: cfg.model, system: cfg.system, history: turns, effort: cfg.effort, maxTokens: cfg.maxTokens, tools: specs.length ? specs : undefined, steps }, L.ac.signal);
+      for await (const ev of stream) {
+        if (L.cancelled || L.ac.signal.aborted) break;
+        if (ev.type === 'thinking') {
+          L.thinking += ev.delta; dirty = true;
+          publish(workspaceId, { type: 'delta', conversationId: convId, runId, messageId: msgId, thinking: ev.delta, tlen: L.thinking.length });
+        } else if (ev.type === 'text') {
+          // text from a later round starts a new paragraph
+          if (!roundText && round > 0 && L.text && !L.text.endsWith('\n\n')) emitText(L.text.endsWith('\n') ? '\n' : '\n\n');
+          roundText = true;
+          emitText(ev.delta);
+        } else if (ev.type === 'done') done = ev;
+      }
+      if (L.cancelled) return;
+      if (L.ac.signal.aborted) throw new Error(L.timedOut ? 'timeout' : 'aborted');
+      if (!done) throw new Error('The reply ended unexpectedly (no completion from the provider).');
+      for (const k of ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning'] as const) if (done.usage?.[k] != null) usage[k] = (usage[k] ?? 0) + done.usage[k]!;
+      const calls = done.calls ?? [];
+      if (!calls.length || round >= MAX_TOOL_ROUNDS) break;
+      // run this round's tools (in order; each becomes a visible chip on the reply)
+      const results: Step['results'] = [];
+      for (const call of calls) {
+        if (L.cancelled || L.ac.signal.aborted) break;
+        const def = toolByName(call.name);
+        const allowed = toolNames.includes(call.name);
+        const part: MessagePart = { type: 'tool', id: call.id, name: call.name, label: def?.label ?? call.name, status: 'running' };
+        L.parts.push(part); dirty = true; publishParts();
+        const r = allowed
+          ? await runTool(call.name, call.input, { workspaceId, conversationId: convId, runId, messageId: msgId, modelRef: cfg.modelRef, signal: L.ac.signal, addPart: (p) => { L.parts.push(p); dirty = true; publishParts(); } })
+          : { content: `Tool "${call.name}" isn't available in this conversation.`, isError: true, summary: 'not available' };
+        Object.assign(part, { status: r.isError ? 'error' : 'done', summary: r.summary });
+        dirty = true; publishParts();
+        results.push({ id: call.id, name: call.name, content: r.content, isError: r.isError });
+      }
+      if (L.cancelled) return;
+      if (L.ac.signal.aborted) throw new Error(L.timedOut ? 'timeout' : 'aborted');
+      steps.push({ native: done.native?.content ?? [], calls, results });
     }
-    if (L.cancelled) return;
-    if (L.ac.signal.aborted) throw new Error(L.timedOut ? 'timeout' : 'aborted');
-    if (!done) throw new Error('The reply ended unexpectedly (no completion from the provider).');
+    done = { ...done!, usage, native: done!.native ? { ...done!.native, steps: steps.length ? steps : undefined } : steps.length ? { kind: cfg.kind, content: [], steps } : null };
     clearInterval(timer);
     await L.flushing;
     const note = done.refusal ?? (LENGTH_STOPS.has(done.stop) ? 'Cut off at the length limit.' : null);
@@ -288,7 +333,7 @@ async function execute(L: Live) {
       const ok = await tx`update runs set status = 'completed', stop_reason = ${done!.stop}, usage = ${tx.json((done!.usage ?? {}) as never)}, finished_at = now()
         where id = ${runId} and status = 'running' returning id`;
       if (!ok.length) return null; // cancelled meanwhile: leave it alone
-      const [m] = await tx<MsgRow[]>`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'done',
+      const [m] = await tx<MsgRow[]>`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'done', parts = ${tx.json(L.parts as never)},
         native = ${done!.native ? tx.json(done!.native as never) : null}, usage = ${tx.json((done!.usage ?? {}) as never)},
         error = ${note}, updated_at = now() where id = ${msgId} returning *`;
       await tx`update conversations set updated_at = now() where id = ${convId}`;
@@ -306,7 +351,7 @@ async function execute(L: Live) {
       const ok = await tx`update runs set status = 'failed', stop_reason = ${L.timedOut ? 'timeout' : 'error'}, error = ${msg}, finished_at = now()
         where id = ${runId} and status = 'running' returning id`;
       if (!ok.length) return null;
-      const [m] = await tx<MsgRow[]>`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped', error = ${msg}, updated_at = now() where id = ${msgId} returning *`;
+      const [m] = await tx<MsgRow[]>`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped', parts = ${tx.json(L.parts.map((p) => (p.type === 'tool' && p.status === 'running' ? { ...p, status: 'error' } : p)) as never)}, error = ${msg}, updated_at = now() where id = ${msgId} returning *`;
       return m;
     }).catch(() => null);
     if (fin) { drainAfter = true; publish(workspaceId, { type: 'run.finished', conversationId: convId, runId, status: 'failed', message: toMsg(fin) }); }
@@ -548,7 +593,7 @@ async function interruptOne(L: Live) {
       await lockConversation(tx, L.workspaceId, L.conversationId, false);
       const ok = await tx`update runs set status = 'interrupted', stop_reason = 'shutdown', error = 'Interrupted by a server restart', finished_at = now()
         where id = ${L.runId} and status = 'running' returning id`;
-      if (ok.length) await tx`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped',
+      if (ok.length) await tx`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped', parts = ${tx.json(L.parts.map((p) => (p.type === 'tool' && p.status === 'running' ? { ...p, status: 'error', summary: 'interrupted' } : p)) as never)},
         error = 'Interrupted by a server restart. Retry to answer again.', updated_at = now() where id = ${L.msgId}`;
     });
   } catch { /* recoverInterrupted will catch it on next boot */ }

@@ -79,6 +79,9 @@ export interface Artifact {
   progress: number;
 }
 
+/** a structured piece of a reply; `type` picks the renderer in ui/parts/registry.ts */
+export type MsgPart = { type: string; [k: string]: unknown };
+
 export type MsgState = 'done' | 'thinking' | 'streaming' | 'stopped';
 
 export interface Msg {
@@ -101,6 +104,8 @@ export interface Msg {
   edited?: boolean;
   /** server mode: why a reply stopped (provider error, restart, refusal) */
   error?: string;
+  /** server mode: structured pieces of a reply (tool calls, artifacts, memory notes…), see ui/parts */
+  parts?: MsgPart[];
 }
 
 export type ThreadKind = 'chat' | 'persona' | 'group';

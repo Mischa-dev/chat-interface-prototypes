@@ -285,6 +285,13 @@ export class RemoteBridge {
         if (e.status === 'failed' && m?.error && t.id === c.activeId) toast(m.error);
         break;
       }
+      case 'parts': {
+        // tool chips / artifact references while a reply runs (the final message carries them too)
+        if (!t || !this.#loaded.has(t.id)) break;
+        const m = t.messages.find((x) => x.id === e.messageId);
+        if (m) m.parts = e.parts as Msg['parts'];
+        break;
+      }
       case 'queue': if (cid) c.queues[cid] = e.queue as Queued[]; break;
       case 'models.changed': case 'settings': void this.loadModels(); break;
     }

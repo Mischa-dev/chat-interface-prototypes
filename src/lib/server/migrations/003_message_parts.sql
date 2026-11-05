@@ -1,0 +1,3 @@
+-- Structured pieces of a reply besides its text: tool calls, artifact references, memory notes…
+-- (see src/lib/server/tools/registry.ts MessagePart). Rendered by the UI per type.
+alter table messages add column parts jsonb not null default '[]';
