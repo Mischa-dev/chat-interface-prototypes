@@ -6,3 +6,5 @@ export * from './registry';
 import './visuals';
 
 import '../memory';
+
+import '../t3service/tools';

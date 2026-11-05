@@ -25,7 +25,8 @@ export const VisualInput = z.discriminatedUnion('kind', [
   z.object({ ...common, kind: z.literal('vega-lite'), spec: chart }).strict(),
   z.object({ ...common, kind: z.literal('table'), spec: z.object({ columns: z.array(z.object({ key: name, label: z.string().min(1).max(120) }).strict()).min(1).max(40), rows: z.array(z.record(z.string(), cell)).max(5000) }).strict().superRefine((v, ctx) => { const keys = v.columns.map(c => c.key); if (new Set(keys).size !== keys.length || v.rows.some(r => Object.keys(r).some(k => !keys.includes(k)))) ctx.addIssue({ code: 'custom', message: 'Table columns must be unique and match row keys' }); }) }).strict(),
   z.object({ ...common, kind: z.literal('svg'), spec: z.object({ source: z.string().min(1).max(150_000) }).strict() }).strict(),
-  z.object({ ...common, kind: z.literal('calc'), spec: calc }).strict()
+  z.object({ ...common, kind: z.literal('calc'), spec: calc }).strict(),
+  z.object({ ...common, kind: z.literal('html'), spec: z.object({ source: z.string().min(1).max(100_000) }).strict() }).strict()
 ]);
 export type Visual = z.infer<typeof VisualInput>;
 export type CalcSpec = Extract<Visual, { kind: 'calc' }>['spec'];

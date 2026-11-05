@@ -101,6 +101,10 @@
   const swipeIcon = (a: MsgAction) => ({ regenerate: 'redo', reply: 'reply', menu: 'more', copy: 'copy', react: 'smile', none: '' })[a];
 </script>
 
+{#if m.author === 'nook'}
+  <details class="nook-notice"><summary>{m.text.replace(/^\[nook notice\] /, '').split('\n')[0].slice(0,130)}</summary><p>{m.text.replace(/^\[nook notice\] /, '')}</p></details>
+{:else}
+
 {#if m.author === 'system'}
   <div class="sys" role="note"><span>{m.text}</span></div>
 {:else}
@@ -184,7 +188,11 @@
   </article>
 {/if}
 
+{/if}
+
 <style>
+  .nook-notice{font-size:12px;color:var(--fg-3);margin:16px auto;max-width:680px;padding:0 18px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+
   .msg { position: relative; touch-action: pan-y; -webkit-user-select: text; user-select: text; -webkit-touch-callout: none; }
   .msg { margin-top: 8px; }
   .msg.first { margin-top: calc(var(--gap) * 2); }

@@ -17,6 +17,7 @@
   import type { Thread } from '../core/types';
   import Connections from './Connections.svelte';
   import MemoryPanel from './memory/MemoryPanel.svelte';
+  import RichAssistance from './visuals/RichAssistance.svelte';
 
   let importingChats = $state(false);
   async function importBrowserChats() {
@@ -228,6 +229,7 @@
           {@render toggle('Film grain', 'A whisper of noise over everything', r.grain, (v) => set('grain', v))}
         {:else if ui.customizeTab === 'chat'}
           {#if chat.remote}<MemoryPanel /><Connections /><button type="button" class="try" disabled={importingChats} onclick={importBrowserChats}><Icon name="download" size={14} />{importingChats ? 'Importing…' : 'Import old browser chats…'}</button>{/if}
+          {#if chat.remote}<RichAssistance />{/if}
           <h3>Messages</h3>
           <div class="styles">
             {#each [{ v: 'minimal', l: 'Minimal' }, { v: 'bubbles', l: 'Bubbles' }, { v: 'terminal', l: 'Terminal' }, { v: 'cards', l: 'Cards' }] as const as s (s.v)}

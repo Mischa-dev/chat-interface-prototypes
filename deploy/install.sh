@@ -16,15 +16,6 @@ printf '%s\n%s\n' "4.9.0" "$PV" | sort -V -C || die "Podman $PV is too old: need
 echo "   podman $PV ok"
 
 echo "== secrets (created once, never replaced)"
-if ! podman secret exists nook_master_key; then
-  if podman volume exists nook-pgdata 2>/dev/null; then
-    die "nook_master_key is missing but a database volume exists: restore the key from your backup
-     (printf %s '<key>' | podman secret create nook_master_key -) instead of generating a new one,
-     or stored API keys become unreadable"
-  fi
-  openssl rand -base64 32 | tr -d '\n' | podman secret create nook_master_key - >/dev/null
-  echo "   created nook_master_key"
-fi
 if ! podman secret exists nook_db_password; then
   podman volume exists nook-pgdata 2>/dev/null && die "nook_db_password is missing but the database volume exists: restore it rather than generating a new one"
   openssl rand -hex 24 | tr -d '\n' | podman secret create nook_db_password - >/dev/null
@@ -38,8 +29,6 @@ if ! podman secret exists nook_database_url; then
   unset PW
   echo "   created nook_database_url"
 fi
-echo "   back up the master key somewhere safe (it decrypts the stored API keys):"
-echo "     podman secret inspect --showsecret --format '{{.SecretData}}' nook_master_key"
 
 echo "== config"
 mkdir -p ~/.config/nook
@@ -50,6 +39,28 @@ fi
 chmod 600 ~/.config/nook/nook.env
 grep -q CHANGE_ME ~/.config/nook/nook.env && die "~/.config/nook/nook.env still has CHANGE_ME values (Access team domain + AUD tag): edit it and re-run"
 
+# Versions >1 must be explicitly provisioned; never silently generate a replacement.
+MASTER_VERSION=$(sed -n 's/^NOOK_MASTER_KEY_VERSION=//p' ~/.config/nook/nook.env | tail -1)
+MASTER_VERSION=${MASTER_VERSION:-1}
+[[ "$MASTER_VERSION" =~ ^[1-9][0-9]*$ ]] || die "invalid NOOK_MASTER_KEY_VERSION"
+MASTER_SECRET=nook_master_key
+if [ "$MASTER_VERSION" != 1 ]; then MASTER_SECRET="nook_master_key_v$MASTER_VERSION"; fi
+if ! podman secret exists "$MASTER_SECRET"; then
+  if [ "$MASTER_VERSION" != 1 ] || podman volume exists nook-pgdata 2>/dev/null; then
+    die "$MASTER_SECRET is missing: restore/provision it, never generate a replacement for an existing database"
+  fi
+  openssl rand -base64 32 | tr -d '\n' | podman secret create "$MASTER_SECRET" - >/dev/null
+  echo "   created $MASTER_SECRET"
+fi
+# Only an unrotated install may safely bootstrap an empty old-key ring.
+if ! podman secret exists nook_old_master_keys; then
+  [ "$MASTER_VERSION" = 1 ] || die "nook_old_master_keys is missing: restore the complete ring before installing"
+  printf ' ' | podman secret create nook_old_master_keys - >/dev/null
+fi
+echo "   back up $MASTER_SECRET AND nook_old_master_keys separately from database dumps"
+echo "     podman secret inspect --showsecret --format '{{.SecretData}}' $MASTER_SECRET"
+echo "     podman secret inspect --showsecret --format '{{.SecretData}}' nook_old_master_keys"
+
 echo "== blob storage"
 podman volume exists nook-blobs || podman volume create nook-blobs >/dev/null
 
@@ -59,6 +70,7 @@ podman build -t localhost/nook:latest -f deploy/Containerfile .
 echo "== services"
 mkdir -p ~/.config/containers/systemd ~/.config/systemd/user ~/.local/bin
 cp deploy/quadlet/nook.network deploy/quadlet/nook-db.container deploy/quadlet/nook.container ~/.config/containers/systemd/
+sed -i "s/Secret=nook_master_key,type=env/Secret=$MASTER_SECRET,type=env/" ~/.config/containers/systemd/nook.container
 install -m 700 deploy/backup/nook-backup ~/.local/bin/nook-backup
 cp deploy/backup/nook-backup.service deploy/backup/nook-backup.timer ~/.config/systemd/user/
 # Quadlet generator dry run: catches unit syntax problems before anything restarts

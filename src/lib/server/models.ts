@@ -7,7 +7,7 @@ import { adapterFor, type ConnectionKind, type Credentials, type ModelDescriptor
 import type { Principal } from './auth';
 
 export interface ConnRow { id: string; workspace_id: string; kind: ConnectionKind; label: string; base_url: string | null; secret_enc: Buffer | null; secret_hint: string | null; key_version: number; models: ModelDescriptor[]; created_at: Date }
-export interface Settings { defaultModel?: string; smallModel?: string }
+export interface Settings { defaultModel?: string; smallModel?: string; allowInteractiveHtml?: boolean; webPushEnabled?: boolean }
 
 /** the UI's provider ids (core/types.ts ProviderId) */
 const uiProvider = (k: ConnectionKind) => (k === 'anthropic' ? 'anthropic' : k === 'openai' ? 'openai' : 'local');
@@ -39,11 +39,9 @@ export async function getSettings(p: Principal): Promise<Settings> {
 }
 
 export async function setSettings(p: Principal, patch: Settings) {
-  const cur = await getSettings(p);
-  const next = { ...cur, ...patch };
-  await sql`insert into settings (workspace_id, data) values (${p.workspaceId}, ${sql.json(next as never)})
-    on conflict (workspace_id) do update set data = ${sql.json(next as never)}, updated_at = now()`;
-  return next;
+  const [row] = await sql<{ data: Settings }[]>`insert into settings (workspace_id, data) values (${p.workspaceId}, ${sql.json(patch as never)})
+    on conflict (workspace_id) do update set data = settings.data || excluded.data, updated_at = now() returning data`;
+  return row.data;
 }
 
 export interface Resolved { conn: ConnRow; model: ModelDescriptor; ref: string }

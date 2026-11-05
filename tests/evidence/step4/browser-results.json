@@ -1,0 +1,31 @@
+{
+  "cid": "cv_step4_1793920348593",
+  "sw": {
+    "scope": "http://127.0.0.1:5202/",
+    "script": "http://127.0.0.1:5202/push-sw.js",
+    "caches": []
+  },
+  "abuse": {
+    "parentCookie": "blocked",
+    "parentStorage": "blocked",
+    "ownCookie": "blocked",
+    "ownStorage": "blocked",
+    "fetch": "blocked",
+    "xhr": "blocked",
+    "websocket": "blocked",
+    "popup": "blocked",
+    "top": "blocked",
+    "form": "attempted"
+  },
+  "selfNavigationObserved": true,
+  "loopResponsive": false,
+  "consoleErrors": [
+    "Connecting to 'http://127.0.0.1:5202/api/settings' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked.",
+    "Fetch API cannot load http://127.0.0.1:5202/api/settings. Refused to connect because it violates the document's Content Security Policy.",
+    "Connecting to 'http://127.0.0.1:5202/api/settings' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked.",
+    "Connecting to 'wss://example.invalid/' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked.",
+    "Blocked opening 'about:blank' in a new window because the request was made in a sandboxed frame whose 'allow-popups' permission is not set.",
+    "Unsafe attempt to initiate navigation for frame with URL 'http://127.0.0.1:5202/?conversation=cv_step4_1793920348593' from frame with URL 'about:srcdoc'. The frame attempting navigation of the top-level window is sandboxed, but the flag of 'allow-top-navigation' or 'allow-top-navigation-by-user-activation' is not set.\n",
+    "Blocked form submission to 'http://127.0.0.1:5202/api/settings' because the form's frame is sandboxed and the 'allow-forms' permission is not set."
+  ]
+}

@@ -1,0 +1,36 @@
+Step 4 verification — 2026-11-05, isolated database nook_s4 / app port 5202
+
+PASS npm run check: 0 errors, 0 warnings (shared tree at final check)
+PASS npm run build: adapter-node production build
+PASS bash -n deploy/install.sh
+PASS git diff --check
+PASS node tests/step4-unit.mjs
+  HTML parse/URL stripping; UTF-8 size caps; CSP before model scripts
+  nonce, message shape, resize and bounded state validation
+  current/old keyring decryption and workspace AAD binding
+  local fake push service: real VAPID signature/audience/expiry verified;
+  aes128gcm ciphertext decrypted by simulated subscriber (HTTP test transport only)
+PASS DATABASE_URL=postgres://nook@127.0.0.1:5433/nook_s4 node tests/step4-rotation.mjs
+  Missing T3 key version rolled back provider/VAPID updates
+  Provider, T3/ntfy and VAPID rows rewrapped and decrypted
+  Repeating successful rotation changed zero ciphertexts
+  Restored original development key version after test
+PASS step4-api.mjs with assigned DB/dev-auth environment
+  Stable encrypted VAPID, public-only API, endpoint/key validation
+  Subscribe retry idempotency, unsubscribe, workspace isolation
+  HTML create/update tools omitted while off, offered while enabled
+  ntfy + push fan-out; push attempted even when ntfy failed
+  Workspace push switch; 410 expiry pruning confined to correct workspace
+PASS node tests/step4-browser.mjs (headless Chrome)
+  Real mock model tool -> immutable HTML artifact; click-to-run, reload/state and Stop
+  Malformed/oversized bridge messages ignored; resize bounded
+  Desktop, 390x844 phone card, full-screen phone sheet and settings screenshots
+  Service worker activated at /push-sw.js, scope /, zero browser caches
+  Cookie/storage reads, fetch/XHR/WebSocket, form, popup and top-navigation abuse blocked
+LIMIT selfNavigationObserved=true: self-navigation sent a request despite CSP
+LIMIT loopResponsive=false: unbounded loop froze parent; Stop cannot be guaranteed then
+
+No production deploy, Podman execution, real Cloudflare Access session-expiry test,
+real APNs/FCM delivery or physical iOS verification performed.
+Step-3 notifyOwner caller still needs channel-object integration; it currently exits
+when no ntfy topic exists. This agent did not edit t3service files.

@@ -1,0 +1,137 @@
+{
+  "e2e": {
+    "time": "2026-11-05T23:19:42.826Z",
+    "evidence": [
+      "tokens encrypted at rest; settings expose hints only",
+      "MCP + observe connection test; ntfy uses loopback fake only",
+      "model project IDs cannot escape workspace allowlist",
+      "MOCK tool loop creates card and waits; no launch before approval",
+      "concurrent approval launches edited immutable arguments once; keys persisted per thread",
+      "real websocket protocol: persisted live snapshots and applied cursors",
+      "question and approval surface independently of running status; no automatic permission approval",
+      "instructions question wakes conversation model with standing instructions",
+      "MOCK model answers exact pending question and logs answer on card",
+      "permission decisions reject a stale or changed request binding",
+      "owner decline travels through connector websocket approval operation",
+      "failure saved; all settled wakes main directly and notifies through fake ntfy",
+      "partial completion selects workspace small model and narrow resolve_wait tool",
+      "unowned thread response rejected before T3 networking",
+      "cancel proposal performs no launch",
+      "ambiguous launch is review-only; repeated approval never blindly relaunches"
+    ]
+  },
+  "authority": {
+    "evidence": [
+      "cancelled message proposal cannot dispatch through a later approve request",
+      "new instructions require approval, send once, record new run ID, and restart the watch",
+      "ask policy blocks model question responses before dispatch",
+      "owner can answer a question under ask policy",
+      "stale or already answered request is rejected",
+      "assistant question policy overrides persist alongside workspace defaults"
+    ]
+  },
+  "wakes": {
+    "evidence": [
+      "structured respond: validated, recorded, narrow tools; short assistant note",
+      "structured wait: validated, recorded, narrow tools; no chat noise",
+      "structured escalate: validated, recorded, narrow tools; main wake queued",
+      "busy wake persists; idle drain appends visible system notice once; earlier text/context stays byte identical",
+      "actual provider history maps notices to user-role turns and replays byte identical",
+      "stopping a wake records cancellation durably for question-notification fallback",
+      "workspace capacity prevents wake execution and notice insertion; freeing capacity drains it",
+      "persona policy overrides the workspace instructions policy at runtime"
+    ]
+  },
+  "restart": {
+    "passed": true,
+    "resumedCursor": true,
+    "missedCompletion": true,
+    "batchWakes": 1
+  },
+  "live": {
+    "time": "2026-11-05T23:06:52.443Z",
+    "threads": 1,
+    "model": "claudeAgent/claude-haiku-5-5",
+    "effort": "low",
+    "evidence": [
+      "real local T3: MCP audience and ordinary observe token verified through nook",
+      "one Haiku 5.5 / low thread launched only after persisted card approval",
+      "real websocket observation saved cursor and exposed structured pending question on the card",
+      "owner answered exact real question IDs; settled wait/read returned BLUE; all-done queued conversation-model wake",
+      "throwaway project removed; issued sessions revoked; mode-600 token files deleted; T3 service untouched"
+    ],
+    "passed": true
+  },
+  "check": "svelte-check found 0 errors and 0 warnings",
+  "connectorUnit": {
+    "passed": 8,
+    "skipped": 1,
+    "failed": 0
+  },
+  "screenshots": [
+    {
+      "viewport": [
+        1440,
+        900
+      ],
+      "overflowX": false,
+      "logs": []
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "overflowX": false,
+      "logs": []
+    },
+    {
+      "viewport": [
+        1440,
+        900
+      ],
+      "overflowX": false,
+      "logs": []
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "overflowX": false,
+      "logs": []
+    },
+    {
+      "viewport": [
+        1440,
+        900
+      ],
+      "overflowX": false,
+      "logs": []
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "overflowX": false,
+      "logs": []
+    },
+    {
+      "viewport": [
+        1440,
+        900
+      ],
+      "overflowX": false,
+      "logs": []
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "overflowX": false,
+      "logs": []
+    }
+  ]
+}

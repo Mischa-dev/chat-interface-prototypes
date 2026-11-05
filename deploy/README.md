@@ -77,9 +77,8 @@ default model and small model.
   podman exec nook-db dropdb -U nook nook_restore_test
   ```
 - **Master key:** the database backups contain API keys *encrypted* with `nook_master_key`; keep
-  the key's backup separate from the dumps. Replacing the key is **not** rotation yet (old rows
-  become unreadable; re-add the API keys if you ever do). A proper keyring + re-encrypt command is
-  a later step.
+  the complete keyring's backup separate from the dumps. Use the transactional rotation procedure
+  below; replacing a key without its old version makes stored secrets unreadable.
 - A restart never loses a conversation: a reply that was mid-stream is kept and marked
   "interrupted" with a retry button.
 
@@ -120,3 +119,118 @@ HTTP(S) only, no URL credentials, redirects disabled, metadata/link-local addres
 (`fc00::/7`, including `fd00::/8`) blocked. All DNS answers are checked and a checked address is
 pinned for each socket connection. Host firewall/egress rules remain appropriate for restricting
 which LAN services the app can reach. This is not a general public URL fetcher.
+
+## Web Push and the home-screen app
+
+Customize → Chat → Notifications enables Web Push for the workspace and subscribes/unsubscribes
+this device. On iPhone/iPad (iOS 16.4+), **Add to Home Screen first**, open that app, then tap
+Subscribe. Permission is requested from that click. Each workspace gets one VAPID identity,
+created once under a DB lock; its private key is AES-GCM encrypted with a stored key version.
+Do not regenerate it on restart or rotation: rewrap the private key instead. Keep the public
+key and `push_subscriptions` together in backups. Subscriptions are workspace/user-scoped,
+limited to 32 devices/workspace, and gone/expired endpoints (404/410) are pruned. Only owners
+can configure them. Supported endpoint hosts are the known Google, Mozilla, Apple and Windows
+push services; adding another browser service requires extending the explicit endpoint allowlist.
+Outbound HTTPS access to those services is required. Endpoints and their auth keys are private
+capabilities in the DB: do not log or export them to the browser in a device list.
+
+The service worker is **`/push-sw.js` with scope `/`**, and the manifest is
+`/manifest.webmanifest` (credentialed manifest link). Both, their icons, and worker update
+requests stay **behind the same Cloudflare Access application**. No bypass policy or alternate
+public worker route is needed. Log in before subscribing. An expired Access session may make
+worker install/update requests return a login redirect/HTML and fail; reopen nook, sign in and
+retry. Avoid Access path rules that send `/push-sw.js` to a different application/session.
+Serve from the origin root; a subpath deployment would need paths/scope/start_url changed.
+The worker script and manifest use revalidation (`no-cache`); configure Cloudflare not to
+cache authenticated app routes. Verify worker responses are JavaScript, not Access login HTML.
+
+The worker handles **only push and notificationclick**. It has no fetch listener, cache,
+offline app shell, authenticated data or tokens. A browser may install it but it never serves
+stale chats. Push wakes the already-installed worker without fetching the authenticated app;
+tapping a notification opens/focuses `/` and Access can require login then. No Access cookie
+or token is sent to the push service. Notifications are deliberately generic (“An assistant
+has an update”), with no transcript/question/private URL on the lock screen. Revoking Access
+does not automatically revoke an already-issued push subscription; remove that subscription
+or disable workspace push as well. Delivery is best-effort (no durable retries or device-sync
+repair after a browser subscription expires). Unsubscribe before switching workspace/account
+on a shared device. Test real APNs/FCM delivery and expired-session behavior after deployment;
+headless Chrome registration and local encryption tests do not establish iOS delivery.
+
+The notify facade accepts `{ntfy?: config, webPush?: true}` and attempts both channels
+independently; Web Push always checks `webPushEnabled`. Omitting the config means push-only.
+Legacy `NtfyConfig`/`Notifier` arguments retain their original behavior. Coding handoffs must
+use the channel object and must not return early merely because no ntfy topic is configured.
+
+Reference: [WebKit's iOS Web Push requirements](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+
+## Master-key rotation (offline, transactional)
+
+Never replace a key without keeping its old version. `NOOK_MASTER_KEY_VERSION` (default 1)
+identifies the current key. `NOOK_OLD_MASTER_KEYS` is a comma-separated list
+`1:base64key,2:base64key`; every key must decode to 32 bytes, versions must be positive,
+unique integers, and the current version must not also appear in the old list. File alternatives
+are `NOOK_MASTER_KEY_FILE` and `NOOK_OLD_MASTER_KEYS_FILE` (same text formats). Environment
+values take precedence. The app validates the complete ring at boot, decrypts by each row's
+stored `key_version`, and encrypts new values with the current version. Missing old versions
+fail closed. The existing workspace/connection AAD is preserved.
+
+`node scripts/rotate-master-key.mjs` runs inside the image and requires `DATABASE_URL` plus
+the complete new ring. It locks encrypted tables, verifies every ciphertext (including current
+rows), rewraps provider connections, Web Push VAPID private keys and T3/ntfy credentials in
+one transaction, and skips rows already on the current version. Any failure rolls back all
+updates. It refuses unknown `*_enc` bytea columns rather than silently leaving them behind.
+Run again safely after an ambiguous command failure; a completed second run reports zero.
+Stop the app first: locks alone cannot update the keyring cached in a running process.
+
+Example **first rotation, version 1 → 2**, as the rootless Podman service owner. Do not paste
+secrets in command arguments or shell history. Disable shell tracing. First run a coordinated
+backup (`systemctl --user start nook-backup` and wait for it to finish), verify it, and preserve
+both the old key and new key separately from database/blob backups.
+
+```bash
+systemctl --user stop nook.service
+umask 077
+rotation_dir=$(mktemp -d)
+podman secret inspect --showsecret --format '{{.SecretData}}' nook_master_key > "$rotation_dir/v1"
+# Also retain the original old-key ring for rollback (initially whitespace).
+podman secret inspect --showsecret --format '{{.SecretData}}' nook_old_master_keys > "$rotation_dir/old-ring"
+openssl rand -base64 32 | tr -d '\n' > "$rotation_dir/v2"
+{ printf '1:'; tr -d '\r\n' < "$rotation_dir/v1"; } > "$rotation_dir/new-ring"
+podman secret create nook_master_key_v2 "$rotation_dir/v2"
+podman secret rm nook_old_master_keys
+podman secret create nook_old_master_keys "$rotation_dir/new-ring"
+podman run --rm --network nook \
+  --secret nook_database_url,type=env,target=DATABASE_URL \
+  --secret nook_master_key_v2,type=env,target=NOOK_MASTER_KEY \
+  --secret nook_old_master_keys,type=env,target=NOOK_OLD_MASTER_KEYS \
+  --env NOOK_MASTER_KEY_VERSION=2 \
+  localhost/nook:latest node scripts/rotate-master-key.mjs
+# Only after successful rewrap: set NOOK_MASTER_KEY_VERSION=2 in ~/.config/nook/nook.env.
+# Add the line if absent; keep just one version line. Then:
+deploy/install.sh
+```
+
+The installer selects `nook_master_key` for version 1, `nook_master_key_vN` for later versions,
+requires the selected secret to exist, and mounts `nook_old_master_keys` as a Podman secret.
+It never generates a replacement for a configured version. On a fresh/pre-rotation install,
+the old-key secret is created once with whitespace (an empty ring). Ensure the image contains
+the rotation command before starting the procedure. The checked-in network Quadlet explicitly sets `NetworkName=nook`, used by the command above.
+
+If rewrap fails, keep the app stopped, fix missing keys/schema/DB access and retry unchanged.
+To return to version 1 **before any successful rewrap**, restore `old-ring` as the
+`nook_old_master_keys` secret; the new ring contains version 1 and would correctly fail as a
+duplicate with current version 1. After successful rewrap, rolling back requires running the
+command with current version 1 and old version 2 loaded, or restoring the coordinated backup
+and its matching keyring. Never just downgrade the env version or remove the new key.
+
+For later rotations, include **every older version still needed by live rows or retained
+backups** in the staged new ring, plus the previous current key; do not repeat this first-rotation
+example unchanged. Verify provider use, T3 credentials and push after restart; run the rewrap
+command again offline to confirm zero pending rows. Back up the complete ring securely, then
+remove the staging directory (`rm -r -- "$rotation_dir"; unset rotation_dir`). Filesystem deletion
+is not guaranteed secure erasure on SSD/snapshots. Old keys may be removed from the live ring
+only once no live row uses them; retain them separately until all corresponding backups expire.
+A keyring does not protect against compromise of the running app/host or both keys and dumps.
+
+Local regression test (only the assigned throwaway DB, app stopped):
+`DATABASE_URL=postgres://nook@127.0.0.1:5433/nook_s4 node tests/step4-rotation.mjs`.

@@ -1,0 +1,57 @@
+// Requires assigned dev server 5202 + its isolated nook_s4 DB. No external delivery.
+import assert from 'node:assert/strict';
+import { createServer as viteServer } from 'vite';
+import { createServer } from 'node:http';
+import { randomBytes, createECDH } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import postgres from 'postgres';
+import webpush from 'web-push';
+import { loadKeyring, open } from '../src/lib/server/crypto-keyring.mjs';
+if(new URL(process.env.DATABASE_URL||'http://none').pathname!=='/nook_s4')throw Error('Only nook_s4');
+const db=postgres(process.env.DATABASE_URL,{max:1,onnotice:()=>{}}),origin='http://127.0.0.1:5202';
+const request=(path,method='GET',data)=>fetch(origin+path,{method,headers:{origin,'content-type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});
+const settings=await (await request('/api/settings')).json();
+const [{workspace_id:ws}]=await db`select workspace_id from memberships m join users u on u.id=m.user_id where u.email='owner@example.com'`;
+const receiver=createECDH('prime256v1');receiver.generateKeys();
+const endpoint='https://fcm.googleapis.com/nook-step4-test-'+randomBytes(8).toString('hex');
+const sub={endpoint,expirationTime:null,keys:{p256dh:receiver.getPublicKey().toString('base64url'),auth:randomBytes(16).toString('base64url')}};
+const other='ws_push_isolation';
+let vite,server,oldSend;
+try {
+ const r1=await (await request('/api/push')).json(),r2=await (await request('/api/push')).json();assert.equal(r1.publicKey,r2.publicKey);assert(!('privateKey' in r1));
+ const [row]=await db`select * from webpush_vapid where workspace_id=${ws}`;
+ const ring=loadKeyring({NOOK_MASTER_KEY:readFileSync('.data/master.key','utf8').trim()});const privateKey=open(row.private_enc,`${ws}:webpush-vapid`,row.key_version,ring);
+ const key=createECDH('prime256v1');key.setPrivateKey(Buffer.from(privateKey,'base64url'));assert.equal(key.getPublicKey().toString('base64url'),r1.publicKey);
+ assert.equal((await request('/api/push','POST',{...sub,endpoint:'https://127.0.0.1/private'})).status,400);
+ assert.equal((await request('/api/push','POST',{...sub,keys:{...sub.keys,auth:'bad'}})).status,400);
+ assert.equal((await request('/api/push','POST',sub)).status,201);assert.equal((await request('/api/push','POST',sub)).status,201);
+ assert.equal(Number((await db`select count(*) from push_subscriptions where workspace_id=${ws} and endpoint=${endpoint}`)[0].count),1);
+ await db`insert into workspaces(id,name) values(${other},'Push isolation fixture')`;
+ await db`insert into push_subscriptions(workspace_id,user_id,endpoint,p256dh,auth) select ${other},user_id,endpoint,p256dh,auth from push_subscriptions where workspace_id=${ws} and endpoint=${endpoint}`;
+ console.log('PASS encrypted/stable VAPID identity, public-only API, invalid endpoint/key rejection, subscribe idempotency');
+ vite=await viteServer({optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true},appType:'custom'});
+ const {availableTools}=await vite.ssrLoadModule('/src/lib/server/tools/registry.ts');await vite.ssrLoadModule('/src/lib/server/tools/visuals.ts');
+ await request('/api/settings','PATCH',{allowInteractiveHtml:false});
+ let names=await availableTools({workspaceId:ws,conversationKind:'chat'});assert(!names.includes('make_html_visual')&&!names.includes('update_html_visual'));assert(names.includes('make_visual'));
+ await request('/api/settings','PATCH',{allowInteractiveHtml:true});names=await availableTools({workspaceId:ws,conversationKind:'chat'});assert(names.includes('make_html_visual')&&names.includes('update_html_visual'));
+ console.log('PASS HTML create/update tools absent by default/off and offered only with workspace opt-in');
+ let posts=0,pushes=0;
+ server=createServer(async(req,res)=>{for await(const b of req){}posts++;res.end('ok');});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ oldSend=webpush.sendNotification;webpush.sendNotification=async(subscription,payload,opts)=>{assert.equal(subscription.endpoint,endpoint);assert.equal(opts.vapidDetails.publicKey,r1.publicKey);assert(!payload.includes('SECRET'));pushes++;return {statusCode:201};};
+ const {notify}=await vite.ssrLoadModule('/src/lib/server/notify/index.ts');
+ await notify(ws,{title:'SECRET',body:'SECRET'},{ntfy:{server:`http://127.0.0.1:${server.address().port}`,topic:'test'},webPush:true});assert.equal(posts,1);assert.equal(pushes,1);
+ await assert.rejects(notify(ws,{title:'x',body:'x'},{ntfy:{server:'http://127.0.0.1:1',topic:'test'},webPush:true}));assert.equal(pushes,2);
+ await request('/api/settings','PATCH',{webPushEnabled:false});await notify(ws,{title:'x',body:'x'},{webPush:true});assert.equal(pushes,2);
+ await request('/api/settings','PATCH',{webPushEnabled:true});
+ webpush.sendNotification=async()=>{throw Object.assign(Error(),{statusCode:410})};await notify(ws,{title:'x',body:'x'},{webPush:true});
+ assert.equal((await db`select * from push_subscriptions where workspace_id=${ws} and endpoint=${endpoint}`).length,0);
+ assert.equal((await db`select * from push_subscriptions where workspace_id=${other} and endpoint=${endpoint}`).length,1);
+ console.log('PASS facade ntfy+push fan-out, workspace off switch, 410 pruning confined to workspace');
+ await request('/api/push','POST',sub);assert.equal((await request('/api/push','DELETE',{endpoint})).status,200);assert.equal((await db`select * from push_subscriptions where workspace_id=${other}`).length,1);
+ const {sql}=await vite.ssrLoadModule('/src/lib/server/db.ts');await sql.end();
+} finally {
+ if(oldSend)webpush.sendNotification=oldSend;
+ if(server)await new Promise(r=>server.close(r));if(vite)await vite.close();
+ await request('/api/settings','PATCH',{allowInteractiveHtml:settings.allowInteractiveHtml??false,webPushEnabled:settings.webPushEnabled??false});
+ await db`delete from push_subscriptions where workspace_id=${ws} and endpoint=${endpoint}`;await db`delete from workspaces where id=${other}`;await db.end();
+}

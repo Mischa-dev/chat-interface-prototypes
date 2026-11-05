@@ -1,5 +1,6 @@
 <!-- Server mode: provider accounts (API keys) and the two model roles (default + small). -->
 <script lang="ts">
+  import CodingSettings from './t3/Settings.svelte';
   import { onMount } from 'svelte';
   import { api } from '../core/remote';
   import { models } from '../core/models';
@@ -89,6 +90,8 @@
     {#each list as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
   </select>
 </label>
+
+<CodingSettings />
 
 <style>
   h3 { margin: 24px 0 10px; font: 500 11.5px var(--mono); color: var(--fg-3); text-transform: lowercase; }

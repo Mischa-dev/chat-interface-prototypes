@@ -5,6 +5,7 @@
   import Chart from './Chart.svelte';
   import Table from './Table.svelte';
   import Calc from './Calc.svelte';
+  import Html from './Html.svelte';
   let { artifact, calcValues = $bindable<Record<string, number>>({}) }: { artifact: Artifact; calcValues?: Record<string, number> } = $props();
   let failure = $state('');
   const fail = (error: string) => { failure = error; };
@@ -22,6 +23,7 @@
     {:else if artifact.kind === 'vega-lite'}<Chart spec={artifact.spec} onerror={fail} />
     {:else if artifact.kind === 'table'}<Table spec={artifact.spec} />
     {:else if artifact.kind === 'svg'}<div class="svg" aria-hidden="true">{@html svg}</div>
+    {:else if artifact.kind === 'html'}<Html source={artifact.spec.source} title={artifact.title} stateKey={`${artifact.id}.${artifact.version}`} />
     {:else if artifact.kind === 'calc'}<Calc spec={artifact.spec} bind:values={calcValues} onerror={fail} />{/if}
     <details><summary>Text equivalent</summary><p class="alt">{artifact.text_alt}</p></details>
     <span class="sr">{artifact.text_alt}</span>

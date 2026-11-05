@@ -23,7 +23,7 @@
 <section onpointerdown={e => e.stopPropagation()} onpointermove={e => e.stopPropagation()} onpointerup={e => e.stopPropagation()} class="artifact" data-artifact-id={String(part.artifactId)} aria-label={title}>
   <header><div><span class="kind">{String(part.kind)} <span class="version">/ v{String(part.version)}</span></span><h3>{title}</h3></div><button type="button" class="expand" onclick={expand} aria-label="Expand {title}"><span aria-hidden="true">⤢</span><span class="word">Expand</span></button></header>
   <div class="body">
-    {#if artifact}<Content {artifact} bind:calcValues />{:else}<p class="status" role="status">{failure || 'Loading visual…'}</p>{/if}
+    {#if artifact}{#if expanded && artifact.kind === 'html'}<p class="status">Open in expanded view</p>{:else}<Content {artifact} bind:calcValues />{/if}{:else}<p class="status" role="status">{failure || 'Loading visual…'}</p>{/if}
   </div>
 </section>
 <dialog bind:this={dialog} onclose={() => { expanded = false; }} aria-label={title}>

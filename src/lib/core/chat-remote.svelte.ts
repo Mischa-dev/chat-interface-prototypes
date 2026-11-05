@@ -1,3 +1,4 @@
+import { invalidateCoding } from '../ui/t3/state.svelte';
 /* Server mode for the chat engine. The UI keeps reading the same state (threads, gens, queues…);
  * here we fill it from server snapshots + live events and turn user actions into API calls.
  *
@@ -81,6 +82,8 @@ export class RemoteBridge {
     const blank = c.threads.find((t) => t.kind === 'chat' && !t.messages.length);
     if (blank) c.activeId = blank.id;
     else this.newChat();
+    const linked = new URL(location.href).searchParams.get('conversation');
+    if (linked && c.threads.some(t => t.id === linked)) c.activeId = linked;
     // connect first; the first hello triggers the initial snapshot load (so nothing slips between)
     let first: () => void = () => {};
     const ready = new Promise<void>((r) => (first = r));
@@ -184,6 +187,7 @@ export class RemoteBridge {
 
   async resyncAll(restarted = false) {
     try {
+      invalidateCoding();
       if (restarted) this.#buffer.clear();
       await this.loadList();
       const c = this.#c;
@@ -292,6 +296,7 @@ export class RemoteBridge {
         if (m) m.parts = e.parts as Msg['parts'];
         break;
       }
+      case 't3.changed': invalidateCoding(); break;
       case 'queue': if (cid) c.queues[cid] = e.queue as Queued[]; break;
       case 'models.changed': case 'settings': void this.loadModels(); break;
     }

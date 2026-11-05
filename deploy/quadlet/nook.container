@@ -11,6 +11,7 @@ Network=nook.network
 PublishPort=127.0.0.1:3900:3000
 EnvironmentFile=%h/.config/nook/nook.env
 Secret=nook_master_key,type=env,target=NOOK_MASTER_KEY
+Secret=nook_old_master_keys,type=env,target=NOOK_OLD_MASTER_KEYS
 Secret=nook_database_url,type=env,target=DATABASE_URL
 # adapter-node waits at most this long for in-flight requests (must stay below StopTimeout)
 Environment=SHUTDOWN_TIMEOUT=8

@@ -22,6 +22,7 @@
     "@sveltejs/kit": "^2.70.3",
     "@sveltejs/vite-plugin-svelte": "^6.2.4",
     "@types/node": "^24.19.2",
+    "@types/web-push": "^3.6.4",
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.8",
     "typescript": "^6.0.3",
@@ -36,11 +37,13 @@
     "jose": "^6.2.15",
     "mermaid": "11.17.2",
     "openai": "^7.52.0",
+    "parse5": "^8.1.0",
     "postgres": "^4.0.0",
     "vega": "6.2.0",
     "vega-embed": "7.0.2",
     "vega-interpreter": "2.3.2",
     "vega-lite": "6.4.1",
+    "web-push": "^3.6.7",
     "zod": "^4.6.7"
   }
 }
