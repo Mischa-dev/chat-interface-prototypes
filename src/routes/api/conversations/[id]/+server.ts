@@ -15,6 +15,7 @@ export const GET = async ({ locals, params }) => {
 const Patch = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   pinned: z.boolean().optional(),
+  memoryExcluded: z.boolean().optional(),
   replyMode: z.enum(['all', 'mentioned', 'round']).optional()
 }).strict();
 
@@ -24,6 +25,7 @@ export const PATCH = async ({ locals, params, request }) => {
       title = coalesce(${b.title ?? null}, title),
       pinned = coalesce(${b.pinned ?? null}, pinned),
       settings = case when ${b.replyMode ?? null}::text is null then settings else settings || jsonb_build_object('replyMode', ${b.replyMode ?? null}::text) end
+      || case when ${b.memoryExcluded ?? null}::boolean is null then '{}'::jsonb else jsonb_build_object('memoryExcluded', ${b.memoryExcluded ?? null}::boolean) end
     where id = ${params.id} and workspace_id = ${locals.p.workspaceId} and deleted_at is null returning id`;
   if (!r.length) error(404, 'Conversation not found');
   publish(locals.p.workspaceId, { type: 'conversation.patch', conversationId: params.id, patch: b });

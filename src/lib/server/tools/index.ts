@@ -4,3 +4,4 @@ import './core';
 export * from './registry';
 
 import './visuals';
+import '../memory';

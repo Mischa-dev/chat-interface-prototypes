@@ -14,6 +14,7 @@
   import { shell } from '../shell/shell.svelte';
   import { themes } from '../shell/themes';
   import Connections from './Connections.svelte';
+  import MemoryPanel from './memory/MemoryPanel.svelte';
 
   const tabs = [
     { id: 'look', label: 'Look', icon: 'brush' },
@@ -207,7 +208,7 @@
           {@render toggle('Focus dim', 'Dim the scene a little more while chatting', r.focusDim, (v) => set('focusDim', v))}
           {@render toggle('Film grain', 'A whisper of noise over everything', r.grain, (v) => set('grain', v))}
         {:else if ui.customizeTab === 'chat'}
-          {#if chat.remote}<Connections />{/if}
+          {#if chat.remote}<MemoryPanel /><Connections />{/if}
           <h3>Messages</h3>
           <div class="styles">
             {#each [{ v: 'minimal', l: 'Minimal' }, { v: 'bubbles', l: 'Bubbles' }, { v: 'terminal', l: 'Terminal' }, { v: 'cards', l: 'Cards' }] as const as s (s.v)}

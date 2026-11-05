@@ -1,0 +1,16 @@
+export type Scope = 'personal' | 'project' | 'conversation';
+export type Kind = 'fact' | 'preference' | 'decision';
+export interface Memory {
+  id: string; workspace_id: string; scope: Scope; project_key: string | null; conversation_id: string | null;
+  kind: Kind; text: string; explicit: boolean; pinned: boolean; sources: string[];
+  valid_from: Date | string; valid_until: Date | string | null; superseded_by: string | null;
+  created_at: Date | string; updated_at: Date | string; deleted_at: Date | string | null;
+}
+export interface Recall { conversationId?: string; projectKey?: string | null; query?: string; budget?: number }
+export interface WriteMemory { text: string; scope?: Scope; projectKey?: string | null; kind?: Kind; explicit?: boolean; pinned?: boolean; sources?: string[]; conversationId?: string }
+export interface MemoryStore {
+  list(workspaceId: string, recall?: Recall): Promise<Memory[]>;
+  remember(workspaceId: string, input: WriteMemory): Promise<Memory>;
+  revise(workspaceId: string, id: string, input: WriteMemory): Promise<Memory>;
+  forget(workspaceId: string, id: string): Promise<void>;
+}

@@ -358,6 +358,7 @@ async function execute(L: Live) {
       return m;
     });
     if (fin) { drainAfter = true; publish(workspaceId, { type: 'run.finished', conversationId: convId, runId, status: 'completed', message: toMsg(fin) }); }
+    if (fin) void import('./hooks').then(({ notifyRunFinished }) => notifyRunFinished({ workspaceId, conversationId: convId, runId, messageId: msgId })).catch(() => {});
   } catch (e) {
     if (L.cancelled) return;
     const msg = L.timedOut ? `Stopped after ${Math.round(MAX_RUN_MS / 60_000)} minutes (time limit).` : providerError(e);

@@ -1,0 +1,25 @@
+const row=(id,text,extra={})=>({id,text,workspace_id:'ws_eval',scope:'personal',project_key:null,conversation_id:null,kind:'fact',explicit:false,pinned:false,sources:[],valid_from:'2025-01-01',valid_until:null,superseded_by:null,created_at:'2025-01-01',updated_at:'2025-01-01',deleted_at:null,...extra});
+export const cases=[
+ {question:'Where do I live after moving?',rows:[row('old','I live in Boston',{explicit:true,valid_until:'2026-01-01',superseded_by:'new'}),row('new','I live in Denver')],expected:['new']},
+ {question:'What did I decide about the database?',rows:[row('db','Database decision: Postgres'),row('food','I like noodles')],expected:['db']},
+ {question:'What editor do I use?',rows:[row('editor','My editor is Neovim'),row('music','I like ambient music')],expected:['editor']},
+ {question:'Which language for project nook?',recall:{projectKey:'nook'},rows:[row('personal','Use Python'),row('nook','Use TypeScript',{scope:'project',project_key:'nook'})],expected:['nook']},
+ {question:'What did we choose in this conversation?',recall:{conversationId:'here'},rows:[row('global','Global preference',{explicit:true}),row('here','Conversation decision',{scope:'conversation',conversation_id:'here'})],expected:['here']},
+ {question:'What is the confirmed coffee preference?',rows:[row('guess','Maybe coffee',{updated_at:'2026-11-01'}),row('stated','Coffee black',{explicit:true})],expected:['stated']},
+ {question:'Which city is current?',rows:[row('retired','City Paris',{valid_until:'2026-01-01'}),row('current','City Denver')],expected:['current']},
+ {question:'Do you remember a deleted preference?',rows:[row('gone','Preference tea',{deleted_at:'2026-01-01'})],expected:[]},
+ {question:'What is the other project secret?',recall:{projectKey:'nook'},rows:[row('other','Other project choice',{scope:'project',project_key:'other'})],expected:[]},
+ {question:'What was said in another private chat?',recall:{conversationId:'here'},rows:[row('other','Other conversation decision',{scope:'conversation',conversation_id:'there'})],expected:[]},
+ {question:'Which travel preference is newer?',rows:[row('old','Travel train'),row('new','Travel train',{updated_at:'2026-10-01'})],expected:['new']},
+ {question:'Do future facts apply today?',rows:[row('future','Live in Tokyo',{valid_from:'2099-01-01'})],expected:[]},
+ {question:'Can retired pinned facts override current ones?',rows:[row('old','Prefer bright themes',{pinned:true,explicit:true,superseded_by:'new'}),row('new','Prefer dim themes')],expected:['new']},
+ {question:'What is the notification preference?',rows:[row('notify','Notification preference: quiet'),row('editor','Editor preference: Vim')],expected:['notify']},
+ {question:'Which project wins over an explicit personal fact?',recall:{projectKey:'work'},rows:[row('p','Personal instructions',{explicit:true}),row('w','Work instructions',{scope:'project',project_key:'work'})],expected:['w']},
+ {question:'Which explicit fact wins within a scope?',recall:{projectKey:'work'},rows:[row('i','Work guess',{scope:'project',project_key:'work'}),row('e','Work confirmed',{scope:'project',project_key:'work',explicit:true})],expected:['e']},
+ {question:'Is there room when the recall budget is zero?',recall:{budget:0},rows:[row('x','A fact')],expected:[]},
+ {question:'What survived excluding the source?',rows:[row('kept','Surviving fact')],excludedIds:['removed'],expected:['kept']},
+ {question:'What survived forgetting every fact?',rows:[],expected:[]},
+ {question:'Does a fact with a future expiry still apply?',rows:[row('current','Current fact',{valid_until:'2099-01-01'})],expected:['current']},
+ {question:'Can an oversized memory overflow the budget?',recall:{budget:100},rows:[row('huge','a'.repeat(1200))],expected:[]},
+ {question:'Do equal scores have stable ordering?',rows:[row('a','Same fact'),row('b','Same fact')],expected:['a']}
+];
