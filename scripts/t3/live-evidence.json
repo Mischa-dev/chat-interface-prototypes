@@ -1,0 +1,19 @@
+{
+  "testedAt": "2026-11-05T22:40:04.511Z",
+  "version": "T3 0.1.6 / protocol 2",
+  "model": "claudeAgent/claude-haiku-5-5 effort low",
+  "threadsCreated": 2,
+  "checks": [
+    "same-key/same-auth-session launch retry through fresh SDK transport",
+    "question from runtime requests while run remains running; exact question IDs retrieved",
+    "automatic websocket reconnect with fresh ticket and pending question preserved",
+    "question answered through MCP client; bounded read and settled wait returned BLUE/completed (no child work)",
+    "resume from saved cursor replays missed completion events and reconciles before live",
+    "impossible future cursor falls back to fresh snapshot",
+    "watch manager completion event and persisted-key deduplication after manager restart",
+    "websocket approval accepted, command executed only in throwaway project, observed run completed",
+    "send and exact-run interrupt; terminal interrupted verified with wait",
+    "401 produces auth_failed connector state",
+    "throwaway project/threads removed; both sessions revoked; token files deleted; service untouched"
+  ]
+}
