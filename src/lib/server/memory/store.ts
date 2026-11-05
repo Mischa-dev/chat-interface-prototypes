@@ -1,9 +1,34 @@
 import { sql, type Tx } from '../db';
+import { setTimeout as delay } from 'node:timers/promises';
 import { newId } from '../crypto';
-import { assertSafe, fingerprints, overlaps } from './policy';
+import { assertSafe, hasSecret, fingerprints, overlaps } from './policy';
 import { rankMemories } from './ranking';
-import type { Memory, MemoryStore, Recall, WriteMemory } from './types';
+import type { Memory, MemoryStore, MemoryWriteGuard, WriteMemory } from './types';
 export async function memoryLock(tx: Tx, ws: string) { await tx`select pg_advisory_xact_lock(hashtextextended(${ws}, 6306))`; }
+class MemoryLockBusy extends Error {}
+async function writeTransaction<T>(ws: string, guard: MemoryWriteGuard | undefined, write: (tx: Tx) => Promise<T>): Promise<T> {
+  for (;;) {
+    guard?.signal.throwIfAborted();
+    try {
+      const wrapped = await sql.begin(async tx => {
+        if (guard) {
+          // Conversation first, matching Stop/visuals. Never block on memory while
+          // holding that row: roll back and let Stop acquire it between retries.
+          await guard.assertRunActive(tx);
+          const [lock] = await tx<{ locked: boolean }[]>`select pg_try_advisory_xact_lock(hashtextextended(${ws},6306)) as locked`;
+          if (!lock.locked) throw new MemoryLockBusy();
+        } else await memoryLock(tx, ws);
+        const result = await write(tx);
+        guard?.signal.throwIfAborted();
+        return { result };
+      });
+      return wrapped.result;
+    } catch (e) {
+      if (!(e instanceof MemoryLockBusy)) throw e;
+      await delay(20, undefined, { signal: guard?.signal });
+    }
+  }
+}
 export async function invalidate(tx: Tx, ws: string) { await tx`select memory_invalidate(${ws})`; }
 export async function conversation(tx: Tx | typeof sql, ws: string, id: string) {
   const [c] = await tx<{ settings: { memoryExcluded?: boolean; projectKey?: string; memoryExcludedIds?: string[] }; members: string[] }[]>`select settings,members from conversations where workspace_id=${ws} and id=${id} and deleted_at is null for share`;
@@ -53,11 +78,10 @@ export const store: MemoryStore = {
       order by m.updated_at desc limit 2000`;
     let excluded: string[] = [];
     if(r.conversationId) { const c=await conversation(sql,ws,r.conversationId);if(c.settings.memoryExcluded)return [];excluded=c.settings.memoryExcludedIds??[]; }
-    return rankMemories(rows.filter(m=>!excluded.includes(m.id)), r);
+    return rankMemories(rows.filter(m=>!excluded.includes(m.id) && !hasSecret(m.text)), r);
   },
-  async remember(ws, input) {
-    return sql.begin(async tx => {
-      await memoryLock(tx, ws);
+  async remember(ws, input, guard) {
+    return writeTransaction(ws, guard, async tx => {
       const meta = await validate(tx, ws, input);
       const [existing] = await tx<Memory[]>`select * from memories where workspace_id=${ws} and lower(text)=lower(${input.text.trim()}) and scope=${meta.scope}
         and project_key is not distinct from ${meta.projectKey} and (scope<>'conversation' or conversation_id=${input.conversationId ?? null}) and valid_until is null and deleted_at is null limit 1`;
@@ -67,9 +91,8 @@ export const store: MemoryStore = {
       return m;
     });
   },
-  async revise(ws, id, input) {
-    return sql.begin(async tx => {
-      await memoryLock(tx, ws);
+  async revise(ws, id, input, guard) {
+    return writeTransaction(ws, guard, async tx => {
       const [old] = await tx<Memory[]>`select * from memories where workspace_id=${ws} and id=${id} and deleted_at is null and valid_until is null for update`;
       if (!old) throw new Error('Current memory not found');
       const next = { ...input, scope: input.scope ?? old.scope, projectKey: input.projectKey ?? old.project_key, pinned: input.pinned ?? old.pinned,
@@ -82,9 +105,8 @@ export const store: MemoryStore = {
       return m;
     });
   },
-  async forget(ws, id) {
-    await sql.begin(async tx => {
-      await memoryLock(tx, ws);
+  async forget(ws, id, guard) {
+    await writeTransaction(ws, guard, async tx => {
       const [m] = await tx<Memory[]>`select * from memories where workspace_id=${ws} and id=${id}`;
       if (!m) throw new Error('Memory not found');
       // Mark every revision, including old wording, before deleting the family.
@@ -108,6 +130,7 @@ export async function undo(ws: string, id: string) {
     if (later.length) throw new Error('Undo the newer revision first');
     await tx`insert into memory_forget_markers(id,workspace_id,fingerprints,sources) values(${newId('mf')},${ws},${tx.json(fingerprints(current.text))},${tx.json(current.sources)})`;
     if (entry.before_data) {
+      assertSafe(entry.before_data.text, entry.before_data.explicit);
       await tx`update memories set valid_until=null,superseded_by=null,updated_at=now() where id=${entry.before_data.id} and workspace_id=${ws}`;
     }
     if (entry.action !== 'retired') await tx`delete from memories where id=${current.id} and workspace_id=${ws}`;

@@ -1,7 +1,7 @@
 /* OpenAI Responses API via the official SDK. Models are discovered from the account (no guessed
- * names). Assistant turns replay as portable text; the native output items are stored for audit. */
+ * names). Complete OpenAI turns replay natively, including tools and encrypted reasoning. */
 import OpenAI from 'openai';
-import type { Adapter, Credentials, Effort, GenEvent, GenRequest, ModelDescriptor, ToolCall } from './types';
+import type { Adapter, Credentials, Effort, GenEvent, GenRequest, ModelDescriptor, ToolCall, ToolOutcome } from './types';
 
 const client = (c: Credentials) => new OpenAI({ apiKey: c.apiKey ?? undefined, baseURL: c.baseUrl ?? undefined, maxRetries: 2 });
 const EFFORT: Record<Effort, 'low' | 'medium' | 'high' | 'xhigh'> = { low: 'low', medium: 'medium', high: 'high', max: 'xhigh' };
@@ -17,6 +17,25 @@ function describe(id: string): ModelDescriptor {
     caps: { effort: ['low', 'medium', 'high', 'max'], fast: false, steer: true, vision: true, voice: false },
     defaultEffort: 'medium'
   };
+}
+
+/** Preserve output order, then pair every call exactly once. Missing legacy outcomes
+ * become explicit unavailable results; orphan results must not invalidate later input. */
+function replay(output: unknown, results: ToolOutcome[] = [], seen = new Set<string>()): OpenAI.Responses.ResponseInputItem[] {
+  const items = (Array.isArray(output) ? output as OpenAI.Responses.ResponseInputItem[] : []).filter(item => {
+    // An executor ending immediately after a tool round can store that same native
+    // snapshot as both the last step and final content. Never repeat its call IDs.
+    const key = item.type === 'function_call' ? item.call_id : 'id' in item ? item.id : undefined;
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const calls = items.filter((item): item is OpenAI.Responses.ResponseFunctionToolCall => item.type === 'function_call');
+  return [...items, ...calls.map(call => ({
+    type: 'function_call_output' as const, call_id: call.call_id,
+    output: results.find(r => r.id === call.call_id)?.content ?? 'Tool result unavailable in saved history.'
+  }))];
 }
 
 export const openai: Adapter = {
@@ -41,13 +60,17 @@ export const openai: Adapter = {
           else content.push({ type: 'input_text', text: `Attachment (untrusted data): ${a.name}\n${a.text ?? ''}` });
         }
         if (content.length) input.push({ role: 'user', content });
+      } else if (t.native?.kind === 'openai') {
+        // The history loader exposes native only for state=done.
+        const seen = new Set<string>();
+        for (const st of t.native.steps ?? []) input.push(...replay(st.native, st.results, seen));
+        input.push(...replay(t.native.content, [], seen));
       } else if (t.text) input.push({ role: 'assistant', content: t.text });
     }
     // this run's earlier tool rounds: the model's own output items (incl. encrypted reasoning, needed
     // because nothing is stored server-side), then one function_call_output per call
     for (const st of req.steps ?? []) {
-      input.push(...(st.native as OpenAI.Responses.ResponseInputItem[]));
-      for (const r of st.results) input.push({ type: 'function_call_output', call_id: r.id, output: r.content });
+      input.push(...replay(st.native, st.results));
     }
     const stream = await client(cred).responses.create(
       {

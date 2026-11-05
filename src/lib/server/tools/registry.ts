@@ -8,6 +8,7 @@
  * Tools that need human approval (policy 'ask') land with the T3 Code step; today every
  * registered tool is 'auto'. */
 import type { ToolSpec } from '../providers/types';
+import type { Tx } from '../db';
 
 export interface ToolContext {
   workspaceId: string;
@@ -18,6 +19,9 @@ export interface ToolContext {
   /** model reference the run uses, e.g. for features that pick a small model */
   modelRef: string;
   signal: AbortSignal;
+  /** Optional for backwards compatibility. Call inside the write transaction, before
+   * locking other rows; holds the executor's conversation fence until commit. */
+  assertRunActive?(tx: Tx): Promise<void>;
   /** add a part to the reply (artifact reference, memory note…); the UI renders known types */
   addPart(part: MessagePart): void;
 }
@@ -73,21 +77,47 @@ export const specsFor = (names: string[]): ToolSpec[] =>
 
 const MAX_RESULT = 20_000;
 
+/** Same lock and identity checks as visuals.save and the run executor. */
+export async function assertRunActive(ctx: ToolContext, tx: Tx) {
+  ctx.signal.throwIfAborted();
+  const [conv] = await tx`select id from conversations where id=${ctx.conversationId} and workspace_id=${ctx.workspaceId} and deleted_at is null for no key update`;
+  if (!conv) throw new Error('Conversation not found');
+  const [run] = await tx`select id from runs where id=${ctx.runId} and workspace_id=${ctx.workspaceId} and conversation_id=${ctx.conversationId} and output_message_id=${ctx.messageId} and status='running'`;
+  ctx.signal.throwIfAborted();
+  if (!run) throw new Error('Run is no longer active');
+}
+
 /** run one call; never throws (errors become tool results the model can react to) */
 export async function runTool(name: string, input: unknown, ctx: ToolContext): Promise<ToolResult> {
   const t = tools.get(name);
   if (!t) return { content: `Unknown tool "${name}".`, isError: true, summary: 'unknown tool' };
   const timeout = t.timeoutMs ?? 60_000;
+  const local = new AbortController();
+  const signal = AbortSignal.any([ctx.signal, local.signal]);
+  let active = true;
+  const toolCtx: ToolContext = {
+    ...ctx, signal,
+    assertRunActive: tx => assertRunActive(toolCtx, tx),
+    addPart: part => { if (active && !signal.aborted) ctx.addPart(part); }
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
   try {
+    signal.throwIfAborted();
     const r = await Promise.race([
-      t.run(input, ctx),
-      new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`timed out after ${Math.round(timeout / 1000)}s`)), timeout); })
+      new Promise<never>((_, reject) => {
+        onAbort = () => reject(signal.reason ?? new Error('Tool cancelled'));
+        signal.addEventListener('abort', onAbort, { once: true });
+        timer = setTimeout(() => local.abort(new Error(`timed out after ${Math.round(timeout / 1000)}s`)), timeout);
+      }),
+      Promise.resolve().then(() => { signal.throwIfAborted(); return t.run(input, toolCtx); })
     ]);
     return { ...r, content: r.content.length > MAX_RESULT ? r.content.slice(0, MAX_RESULT) + '\n…(truncated)' : r.content };
   } catch (e) {
     return { content: `Tool error: ${(e as Error).message?.slice(0, 500) ?? 'failed'}`, isError: true, summary: 'failed' };
   } finally {
+    active = false;
     clearTimeout(timer);
+    if (onAbort) signal.removeEventListener('abort', onAbort);
   }
 }

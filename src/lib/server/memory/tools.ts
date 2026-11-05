@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { registerTool, type ToolContext } from '../tools/registry';
+import { registerTool, assertRunActive, type ToolContext } from '../tools/registry';
 import { sql } from '../db';
 import { store, searchPastChats, conversation } from './store';
 import { rememberRequest } from './policy';
@@ -13,9 +13,10 @@ async function source(ctx:ToolContext) {
 }
 const object=(properties:Record<string,unknown>,required:string[]=[])=>({type:'object',properties,required,additionalProperties:false});
 const str={type:'string'};
+const guard = (ctx: ToolContext) => ({ signal: ctx.signal, assertRunActive: (tx: import('../db').Tx) => ctx.assertRunActive ? ctx.assertRunActive(tx) : assertRunActive(ctx, tx) });
 registerTool({name:'memory_remember',label:'Remembering',description:'Save a durable user fact, preference or decision with exact source provenance. Never save credentials. Sensitive information requires an explicit user request to remember.',inputSchema:object({text:str,kind:{enum:['fact','preference','decision']},scope:{enum:['personal','project','conversation']}},['text']),async run(input,ctx){
   const b=Write.parse(input),m=await source(ctx);
-  const saved=await store.remember(ctx.workspaceId,{...b,explicit:rememberRequest(m.text),sources:[m.id],conversationId:ctx.conversationId});
+  const saved=await store.remember(ctx.workspaceId,{...b,explicit:rememberRequest(m.text),sources:[m.id],conversationId:ctx.conversationId},guard(ctx));
   ctx.addPart({type:'memory',action:'saved',memoryIds:[saved.id],summary:`Learned: ${saved.text}`});
   return {content:JSON.stringify(saved),summary:'memory saved'};
 }});
@@ -28,12 +29,12 @@ registerTool({name:'memory_search',label:'Searching memory',description:'Retriev
 }});
 registerTool({name:'memory_revise',label:'Updating memory',description:'Correct an existing memory; retires the previous fact.',inputSchema:object({id:str,text:str,kind:{enum:['fact','preference','decision']},scope:{enum:['personal','project','conversation']}},['id','text']),async run(input,ctx){
   const {id,...b}=Write.extend({id:z.string().min(1)}).parse(input),m=await source(ctx);
-  const saved=await store.revise(ctx.workspaceId,id,{...b,explicit:rememberRequest(m.text),sources:[m.id],conversationId:ctx.conversationId});
+  const saved=await store.revise(ctx.workspaceId,id,{...b,explicit:rememberRequest(m.text),sources:[m.id],conversationId:ctx.conversationId},guard(ctx));
   ctx.addPart({type:'memory',action:'updated',memoryIds:[saved.id],summary:`Updated: ${saved.text}`});
   return {content:JSON.stringify(saved),summary:'memory corrected'};
 }});
 registerTool({name:'memory_forget',label:'Forgetting memory',description:'Permanently remove a saved memory and revisions, block re-learning and invalidate memory checkpoints. Does not delete the source chat.',inputSchema:object({id:str},['id']),async run(input,ctx){
-  await store.forget(ctx.workspaceId,Id.parse(input).id);
+  await store.forget(ctx.workspaceId,Id.parse(input).id,guard(ctx));
   ctx.addPart({type:'memory',action:'forgot',memoryIds:[],summary:'Saved memory removed'});
   return {content:'Removed saved memory and its revisions; re-learning is blocked.',summary:'forgotten'};
 }});

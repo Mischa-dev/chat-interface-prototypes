@@ -57,9 +57,19 @@ async function call(c: Credentials, path: string, body?: unknown, signal?: Abort
         else cb(null, pinned.address, pinned.family);
       }
     }, (res) => {
-      const outHeaders = new Headers();
-      for (const [k, v] of Object.entries(res.headers)) if (v != null) outHeaders.set(k, Array.isArray(v) ? v.join(', ') : v);
-      resolve(new Response(Readable.toWeb(res) as ReadableStream<Uint8Array>, { status: res.statusCode, headers: outHeaders }));
+      // Callback exceptions are outside the Promise executor's catch boundary.
+      res.on('error', reject);
+      try {
+        const outHeaders = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) if (v != null) outHeaders.set(k, Array.isArray(v) ? v.join(', ') : v);
+        const status = res.statusCode ?? 502;
+        const noBody = [204, 205, 304].includes(status);
+        if (noBody) res.resume();
+        resolve(new Response(noBody ? null : Readable.toWeb(res) as ReadableStream<Uint8Array>, { status, headers: outHeaders }));
+      } catch (e) {
+        res.destroy();
+        reject(e);
+      }
     });
     req.on('error', reject);
     req.end(data);
@@ -97,12 +107,14 @@ export const openaiCompatible: Adapter = {
   async verify(c) { await (await call(c, 'models', undefined, AbortSignal.timeout(15_000))).body?.cancel(); },
   async discover(c) {
     const res = await call(c, 'models', undefined, AbortSignal.timeout(15_000));
-    const reader = res.body!.getReader(), parts: Uint8Array[] = [];
+    if (!res.body) throw new Error('Compatible endpoint returned an empty model list');
+    const reader = res.body.getReader(), parts: Uint8Array[] = [];
     let size = 0;
     try {
       for (;;) { const r = await reader.read(); if (r.done) break; size += r.value.length; if (size > 1_000_000) throw new Error('Model list too large'); parts.push(r.value); }
     } finally { await reader.cancel().catch(() => {}); }
     const text = Buffer.concat(parts).toString('utf8');
+    if (!text.trim()) throw new Error('Compatible endpoint returned an empty model list');
     const data = JSON.parse(text);
     return (Array.isArray(data.data) ? data.data : []).slice(0, 500).filter((m: { id?: unknown }) => typeof m.id === 'string' && m.id.length <= 200).map((m: { id: string }) => compatibleModel(m.id));
   },

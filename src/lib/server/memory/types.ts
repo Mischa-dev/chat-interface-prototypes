@@ -8,9 +8,14 @@ export interface Memory {
 }
 export interface Recall { conversationId?: string; projectKey?: string | null; query?: string; budget?: number }
 export interface WriteMemory { text: string; scope?: Scope; projectKey?: string | null; kind?: Kind; explicit?: boolean; pinned?: boolean; sources?: string[]; conversationId?: string }
+/** A tool's write fence, checked in the same transaction as its mutation. */
+export interface MemoryWriteGuard {
+  signal: AbortSignal;
+  assertRunActive(tx: import('../db').Tx): Promise<void>;
+}
 export interface MemoryStore {
   list(workspaceId: string, recall?: Recall): Promise<Memory[]>;
-  remember(workspaceId: string, input: WriteMemory): Promise<Memory>;
-  revise(workspaceId: string, id: string, input: WriteMemory): Promise<Memory>;
-  forget(workspaceId: string, id: string): Promise<void>;
+  remember(workspaceId: string, input: WriteMemory, guard?: MemoryWriteGuard): Promise<Memory>;
+  revise(workspaceId: string, id: string, input: WriteMemory, guard?: MemoryWriteGuard): Promise<Memory>;
+  forget(workspaceId: string, id: string, guard?: MemoryWriteGuard): Promise<void>;
 }
