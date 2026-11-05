@@ -56,6 +56,8 @@ export class RemoteBridge {
   #disconnect: (() => void) | null = null;
   /** consecutive failed snapshot loads per conversation (backoff) */
   #fails = new Map<string, number>();
+  #retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  #disposed = false;
 
   constructor(chat: ChatState, session: Session) {
     this.#c = chat;
@@ -96,7 +98,12 @@ export class RemoteBridge {
     if (!this.#loaded.has(c.activeId)) await this.load(c.activeId).catch(() => {});
   }
 
-  dispose() { this.#disconnect?.(); this.#disconnect = null; }
+  dispose() {
+    this.#disposed = true;
+    this.#disconnect?.(); this.#disconnect = null;
+    for (const t of this.#retryTimers.values()) clearTimeout(t);
+    this.#retryTimers.clear();
+  }
 
   async loadModels() {
     const r = await api<{ models: (Model & { defaultEffort?: Effort })[]; settings: { defaultModel?: string; smallModel?: string } }>('/api/models');
@@ -133,6 +140,7 @@ export class RemoteBridge {
 
   /** authoritative state for one conversation; live events for it are buffered meanwhile */
   async load(id: string) {
+    if (this.#disposed) return;
     const g = (this.#loadGen.get(id) ?? 0) + 1;
     this.#loadGen.set(id, g);
     if (!this.#buffer.has(id)) this.#buffer.set(id, []);
@@ -142,11 +150,16 @@ export class RemoteBridge {
     } catch (e) {
       if (this.#loadGen.get(id) !== g) return;
       this.#buffer.delete(id);
-      if (e instanceof ApiError && e.status === 404) return;
-      // the buffered events are gone, so the only safe state is a fresh snapshot: retry with backoff
+      // terminal answers (gone, signed out, forbidden): no automatic retry
+      if (e instanceof ApiError && [400, 401, 403, 404].includes(e.status)) throw e;
+      // transient: the buffered events are gone, so the only safe state is a fresh snapshot
       const n = (this.#fails.get(id) ?? 0) + 1;
       this.#fails.set(id, n);
-      setTimeout(() => { if (this.#c.thread(id) && this.#loadGen.get(id) === g) void this.load(id).catch(() => {}); }, Math.min(15_000, 300 * 2 ** (n - 1)));
+      clearTimeout(this.#retryTimers.get(id));
+      this.#retryTimers.set(id, setTimeout(() => {
+        this.#retryTimers.delete(id);
+        if (!this.#disposed && this.#c.thread(id) && this.#loadGen.get(id) === g) void this.load(id).catch(() => {});
+      }, Math.min(15_000, 300 * 2 ** (n - 1))));
       throw e;
     }
     this.#fails.delete(id);
@@ -217,6 +230,8 @@ export class RemoteBridge {
         this.#loaded.delete(t.id);
         this.#buffer.delete(t.id);
         this.#fails.delete(t.id);
+        clearTimeout(this.#retryTimers.get(t.id));
+        this.#retryTimers.delete(t.id);
         if (c.activeId === t.id) this.newChat();
         break;
       }

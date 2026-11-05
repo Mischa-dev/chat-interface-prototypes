@@ -328,6 +328,7 @@ type Pending = { id: string; text: string; request_id: string; config: RunConfig
 
 /** deliver the oldest queued input if the conversation is idle and its queue isn't paused */
 export async function drain(workspaceId: string, convId: string) {
+  if (shuttingDown) return false;
   const res = await sql.begin(async (tx) => {
     const c = await lockConversation(tx, workspaceId, convId, false);
     if (!c || c.queue_paused) return null;
@@ -522,23 +523,37 @@ export async function recoverInterrupted() {
   }
 }
 
-/** graceful shutdown, step 1 (on SIGTERM): refuse new work, save partial replies as interrupted */
-export async function interruptAll() {
-  if (shuttingDown) return;
+/** graceful shutdown, step 1 (on SIGTERM): refuse new work, save partial replies as interrupted.
+ * One shared promise: every caller (signal handler, adapter shutdown) waits for the same work. */
+let interrupting: Promise<void> | null = null;
+export function interruptAll(): Promise<void> {
   shuttingDown = true;
-  for (const L of live.values()) {
-    try {
-      await sql.begin(async (tx) => {
-        await lockConversation(tx, L.workspaceId, L.conversationId, false);
-        const ok = await tx`update runs set status = 'interrupted', stop_reason = 'shutdown', error = 'Interrupted by a server restart', finished_at = now()
-          where id = ${L.runId} and status = 'running' returning id`;
-        if (ok.length) await tx`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped',
-          error = 'Interrupted by a server restart. Retry to answer again.', updated_at = now() where id = ${L.msgId}`;
-      });
-    } catch { /* recoverInterrupted will catch it on next boot */ }
-    L.cancelled = true;
-    L.ac.abort();
+  return (interrupting ??= interruptLive());
+}
+async function interruptLive() {
+  const done = new Set<string>();
+  // a drain that was already under way may launch one more run: sweep until nothing new appears
+  for (let pass = 0; pass < 3; pass++) {
+    const batch = [...live.values()].filter((L) => !done.has(L.runId));
+    if (!batch.length) break;
+    for (const L of batch) {
+      done.add(L.runId);
+      await interruptOne(L);
+    }
   }
+}
+async function interruptOne(L: Live) {
+  try {
+    await sql.begin(async (tx) => {
+      await lockConversation(tx, L.workspaceId, L.conversationId, false);
+      const ok = await tx`update runs set status = 'interrupted', stop_reason = 'shutdown', error = 'Interrupted by a server restart', finished_at = now()
+        where id = ${L.runId} and status = 'running' returning id`;
+      if (ok.length) await tx`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped',
+        error = 'Interrupted by a server restart. Retry to answer again.', updated_at = now() where id = ${L.msgId}`;
+    });
+  } catch { /* recoverInterrupted will catch it on next boot */ }
+  L.cancelled = true;
+  L.ac.abort();
 }
 
 /** step 2 (after the adapter drained requests): close the database pool */
