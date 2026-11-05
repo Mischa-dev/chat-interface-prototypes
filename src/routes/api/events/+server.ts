@@ -21,7 +21,11 @@ export const GET = ({ locals, request }) => {
         send({ type: 'hello', at: Date.now() });
         const unsub = subscribe(locals.p.workspaceId, send);
         const hb = setInterval(() => write(': ping\n\n'), 15_000);
-        cleanup = () => { unsub(); clearInterval(hb); };
+        // auth is checked when the stream opens, so streams don't outlive it: close at the login's
+        // expiry (or after 10 min at most) and let the browser reconnect, which re-authenticates
+        const life = Math.max(5_000, Math.min(10 * 60_000, (locals.p.expiresAt ?? Infinity) - Date.now()));
+        const expire = setTimeout(close, life);
+        cleanup = () => { unsub(); clearInterval(hb); clearTimeout(expire); };
         request.signal.addEventListener('abort', close, { once: true });
       },
       cancel() { cleanup(); }

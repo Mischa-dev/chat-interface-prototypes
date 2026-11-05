@@ -12,10 +12,14 @@ PublishPort=127.0.0.1:3900:3000
 EnvironmentFile=%h/.config/nook/nook.env
 Secret=nook_master_key,type=env,target=NOOK_MASTER_KEY
 Secret=nook_database_url,type=env,target=DATABASE_URL
+# time to mark running replies as interrupted and close the database cleanly
+StopTimeout=20
 
 [Service]
 Restart=always
-TimeoutStartSec=120
+# the app waits up to 90s for Postgres itself; this just spaces out restarts if it gives up
+RestartSec=5s
+TimeoutStartSec=180
 
 [Install]
 WantedBy=default.target

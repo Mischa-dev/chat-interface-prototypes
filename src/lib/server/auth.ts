@@ -6,19 +6,21 @@ import { config } from './config';
 import { sql } from './db';
 import { newId } from './crypto';
 
-export interface Principal { userId: string; email: string; workspaceId: string; role: 'owner' | 'member' }
+export interface Principal { userId: string; email: string; workspaceId: string; role: 'owner' | 'member'; /** ms epoch the identity proof expires (Access JWT exp) */ expiresAt?: number }
 
 let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
 const team = () => `https://${config.accessTeam.replace(/^https?:\/\//, '').replace(/\/$/, '')}`;
 
-async function accessEmail(req: Request): Promise<string | null> {
+async function accessIdentity(req: Request): Promise<{ email: string; exp: number } | null> {
   const token = req.headers.get('cf-access-jwt-assertion') ?? cookie(req, 'CF_Authorization');
   if (!token) return null;
   jwks ??= createRemoteJWKSet(new URL(`${team()}/cdn-cgi/access/certs`));
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: team(), audience: config.accessAud });
-    const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : null;
-    return email;
+    // Access signs with RS256; exp/iat/sub/email must all be present
+    const { payload } = await jwtVerify(token, jwks, { issuer: team(), audience: config.accessAud, algorithms: ['RS256'], requiredClaims: ['exp', 'iat', 'sub', 'email'] });
+    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+    if (!email || !payload.exp) return null;
+    return { email, exp: payload.exp * 1000 };
   } catch {
     return null;
   }
@@ -27,7 +29,11 @@ async function accessEmail(req: Request): Promise<string | null> {
 function cookie(req: Request, name: string): string | null {
   const c = req.headers.get('cookie');
   if (!c) return null;
-  for (const part of c.split(';')) { const [k, ...v] = part.trim().split('='); if (k === name) return decodeURIComponent(v.join('=')); }
+  for (const part of c.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k !== name) continue;
+    try { return decodeURIComponent(v.join('=')); } catch { return null; } // malformed cookie = not signed in, never a 500
+  }
   return null;
 }
 
@@ -49,8 +55,10 @@ async function principalFor(email: string): Promise<Principal | null> {
 
 export async function authenticate(req: Request): Promise<Principal | null> {
   if (config.authMode === 'dev') return principalFor(config.ownerEmail);
-  const email = await accessEmail(req);
-  return email ? principalFor(email) : null;
+  const id = await accessIdentity(req);
+  if (!id) return null;
+  const p = await principalFor(id.email);
+  return p ? { ...p, expiresAt: id.exp } : null;
 }
 
 /** first boot: the owner account and its workspace (idempotent) */
@@ -75,6 +83,6 @@ export function sameOrigin(req: Request, url: URL): boolean {
   if (site && site !== 'same-origin' && site !== 'none') return false;
   const origin = req.headers.get('origin');
   if (!origin) return site === 'same-origin';
-  const allowed = config.publicOrigin || url.origin;
-  return origin === allowed || origin === url.origin;
+  // a configured public origin is the only one accepted; otherwise the request's own origin
+  return origin === (config.publicOrigin || url.origin);
 }

@@ -31,7 +31,13 @@ export function encryptSecret(plain: string, aad: string): { data: Buffer; versi
   return { data: Buffer.concat([iv, c.getAuthTag(), body]), version: KEY_VERSION };
 }
 
-export function decryptSecret(data: Buffer, aad: string): string {
+/** fail at boot, not at the first chat, if the key is missing or malformed */
+export function checkMasterKey() { masterKey(); }
+
+export function decryptSecret(data: Buffer, aad: string, version = KEY_VERSION): string {
+  // replacing NOOK_MASTER_KEY is NOT rotation: rows encrypted with an older key can't be read.
+  // (a keyring + re-encrypt command is a later step; see deploy/README.md)
+  if (version !== KEY_VERSION) throw new Error(`stored secret uses key version ${version}, which isn't loaded`);
   const iv = data.subarray(0, 12), tag = data.subarray(12, 28), body = data.subarray(28);
   const d = createDecipheriv('aes-256-gcm', masterKey(), iv);
   d.setAAD(Buffer.from(aad));

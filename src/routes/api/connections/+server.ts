@@ -7,6 +7,7 @@ import { encryptSecret, newId, secretHint } from '$lib/server/crypto';
 import { connections, aad } from '$lib/server/models';
 import { adapterFor } from '$lib/server/providers';
 import { publish } from '$lib/server/bus';
+import { providerError } from '$lib/server/providers/errors';
 
 const view = (c: { id: string; kind: string; label: string; secret_hint: string | null; base_url: string | null; models: unknown[]; created_at: Date }) =>
   ({ id: c.id, kind: c.kind, label: c.label, hint: c.secret_hint, baseUrl: c.base_url, models: c.models?.length ?? 0, createdAt: new Date(c.created_at).getTime() });
@@ -25,8 +26,7 @@ export const POST = async ({ locals, request }) => {
   const adapter = adapterFor(b.kind);
   const cred = { apiKey: b.apiKey, baseUrl: null };
   try { await adapter.verify(cred); } catch (e) {
-    const status = (e as { status?: number }).status;
-    error(400, status === 401 ? 'That key was rejected (401).' : `Couldn't verify the key: ${(e as Error).message?.slice(0, 200)}`);
+    error(400, `Couldn't verify that key: ${providerError(e, b.kind === 'anthropic' ? 'Anthropic' : 'OpenAI')}`);
   }
   let models = adapter.defaultModels();
   if (adapter.discover) { try { const found = await adapter.discover(cred); if (found.length) models = found; } catch { /* keep defaults */ } }

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Daily Postgres backup for nook: custom-format dump, private permissions, written to a temp file and
+# renamed only after pg_dump succeeds (a failed dump never looks like a good backup). Keeps 14 days.
+set -euo pipefail
+umask 077
+DIR="${NOOK_BACKUP_DIR:-$HOME/nook-backups}"
+mkdir -p "$DIR"
+chmod 700 "$DIR"
+OUT="$DIR/nook-$(date +%F-%H%M).dump"
+TMP="$OUT.partial"
+trap 'rm -f "$TMP"' EXIT
+podman exec nook-db pg_dump -U nook -d nook -Fc > "$TMP"
+# a valid custom-format dump starts with "PGDMP"
+head -c 5 "$TMP" | grep -q PGDMP || { echo "nook-backup: dump looks invalid" >&2; exit 1; }
+mv "$TMP" "$OUT"
+find "$DIR" -name 'nook-*.dump' -mtime +14 -delete
+echo "nook-backup: wrote $OUT ($(du -h "$OUT" | cut -f1))"

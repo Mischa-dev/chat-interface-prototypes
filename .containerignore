@@ -1,0 +1,16 @@
+# The image build context: source only. Never local secrets, data or dependencies.
+.git
+node_modules
+.svelte-kit
+build
+.env
+.env.*
+.data
+.pgdata
+data
+*.log
+*.sql
+*.sql.gz
+*.dump
+spikes
+**/node_modules

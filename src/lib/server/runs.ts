@@ -12,6 +12,7 @@ import { newId } from './crypto';
 import { resolveModel, credentialsFor, type ConnRow } from './models';
 import { adapterFor, type ConnectionKind, type Effort, type HistoryTurn, type Usage } from './providers';
 import { getConversation, toMsg, type MsgRow } from './conversations';
+import { providerError, logFields } from './providers/errors';
 import type { Principal } from './auth';
 
 export type SendMode = 'send' | 'steer' | 'queue' | 'interrupt';
@@ -164,7 +165,7 @@ async function execute(workspaceId: string, convId: string, runId: string, msgId
   } catch (e) {
     if (L.ac.signal.aborted) { outcome = 'aborted'; return; }
     const msg = errorText(e);
-    console.error(`nook: run ${runId} failed:`, msg);
+    console.error(`nook: run ${runId} failed`, JSON.stringify(logFields(e)));
     const fin = await sql.begin(async (tx) => {
       const ok = await tx`update runs set status = 'failed', error = ${msg}, finished_at = now() where id = ${runId} and status = 'running' returning id`;
       if (!ok.length) return null;
@@ -180,13 +181,7 @@ async function execute(workspaceId: string, convId: string, runId: string, msgId
   }
 }
 
-function errorText(e: unknown): string {
-  const any = e as { status?: number; message?: string; error?: { error?: { message?: string } } };
-  const detail = any?.error?.error?.message ?? any?.message ?? String(e);
-  if (any?.status === 401) return 'The API key was rejected (401). Check it in Customize → Connections.';
-  if (any?.status === 429) return 'Rate limited by the provider (429). Try again in a moment.';
-  return detail.slice(0, 500);
-}
+const errorText = (e: unknown) => providerError(e);
 
 /** deliver the oldest queued input if the conversation is idle */
 export async function drain(workspaceId: string, convId: string, onlyId?: string) {

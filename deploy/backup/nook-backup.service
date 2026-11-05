@@ -1,0 +1,8 @@
+[Unit]
+Description=nook database backup
+Requires=nook-db.service
+After=nook-db.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/nook-backup

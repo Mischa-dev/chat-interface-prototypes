@@ -11,9 +11,13 @@ Secret=nook_db_password,type=env,target=POSTGRES_PASSWORD
 # never published to the host: only the app container reaches it
 HealthCmd=pg_isready -U nook -d nook
 HealthInterval=10s
+StopTimeout=30
 
 [Service]
 Restart=always
+RestartSec=5s
+# first start may pull the image and initialise the volume
+TimeoutStartSec=600
 
 [Install]
 WantedBy=default.target

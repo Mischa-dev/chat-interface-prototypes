@@ -11,6 +11,18 @@ export const sql = postgres(config.databaseUrl, {
 
 export type Tx = postgres.TransactionSql;
 
+/** first boot: Postgres may still be initialising its volume. Wait (bounded) instead of crash-looping. */
+export async function waitForDb(timeoutMs = 90_000) {
+  const until = Date.now() + timeoutMs;
+  for (let i = 0; ; i++) {
+    try { await sql`select 1`; return; } catch (e) {
+      if (Date.now() > until) throw e;
+      if (i % 5 === 0) console.log(`nook: waiting for the database… (${(e as Error).message})`);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+}
+
 const files = import.meta.glob('./migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 export async function migrate() {

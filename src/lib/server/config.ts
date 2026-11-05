@@ -21,7 +21,7 @@ export const config = {
   masterKeyB64: env.NOOK_MASTER_KEY || '',
   masterKeyFile: env.NOOK_MASTER_KEY_FILE || '',
   /** origin the browser uses (for mutation Origin checks); empty = same host as request */
-  publicOrigin: env.PUBLIC_ORIGIN || '',
+  publicOrigin: (env.NOOK_PUBLIC_ORIGIN || '').replace(/\/$/, ''),
   /** offer the built-in mock model (handy for dev and tests; no API spend) */
   mockModels: env.NOOK_MOCK_MODELS === '1',
   /** dev auth must be opted into explicitly; it trusts every request as the owner */

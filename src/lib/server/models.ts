@@ -6,7 +6,7 @@ import { decryptSecret, newId } from './crypto';
 import { adapterFor, type ConnectionKind, type Credentials, type ModelDescriptor } from './providers';
 import type { Principal } from './auth';
 
-export interface ConnRow { id: string; workspace_id: string; kind: ConnectionKind; label: string; base_url: string | null; secret_enc: Buffer | null; secret_hint: string | null; models: ModelDescriptor[]; created_at: Date }
+export interface ConnRow { id: string; workspace_id: string; kind: ConnectionKind; label: string; base_url: string | null; secret_enc: Buffer | null; secret_hint: string | null; key_version: number; models: ModelDescriptor[]; created_at: Date }
 export interface Settings { defaultModel?: string; smallModel?: string }
 
 /** the UI's provider ids (core/types.ts ProviderId) */
@@ -65,5 +65,5 @@ export async function resolveModel(p: Principal, ref: string | undefined): Promi
 
 /** decrypt only at call time; never cached, never sent to the browser */
 export function credentialsFor(c: ConnRow): Credentials {
-  return { apiKey: c.secret_enc ? decryptSecret(Buffer.from(c.secret_enc), aad(c)) : null, baseUrl: c.base_url };
+  return { apiKey: c.secret_enc ? decryptSecret(Buffer.from(c.secret_enc), aad(c), c.key_version) : null, baseUrl: c.base_url };
 }
