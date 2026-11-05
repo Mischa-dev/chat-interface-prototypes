@@ -23,6 +23,7 @@ import { newId } from './crypto';
 import { resolveModel, credentialsFor, type ConnRow } from './models';
 import { adapterFor, type ConnectionKind, type Effort, type HistoryTurn, type Step, type Usage, type NativeReply } from './providers';
 import { availableTools, specsFor, runTool, toolByName, type MessagePart } from './tools';
+import { systemPrompt, gatherContext, renderContext } from './context';
 import { getConversation, toMsg, type MsgRow } from './conversations';
 import { providerError, logFields } from './providers/errors';
 import type { Principal } from './auth';
@@ -68,7 +69,7 @@ async function freeze(p: Principal, kind: string, body: Pick<SendBody, 'modelId'
   const persona = kind === 'persona' && body.persona && typeof body.persona.system === 'string' ? body.persona : null;
   return {
     modelRef: r.ref, connectionId: r.conn.id, kind: r.conn.kind, model: r.model.id, effort,
-    system: persona ? persona.system.slice(0, 8000) : undefined,
+    system: persona ? persona.system.slice(0, 8000) : undefined, // persona text; the full prompt is pinned per conversation at run start
     author: persona && /^[\w-]{1,64}$/.test(persona.agentId) ? persona.agentId : 'assistant',
     maxTokens: 32_000,
     tools: await availableTools({ workspaceId: p.workspaceId, conversationKind: kind })
@@ -224,7 +225,7 @@ function launch(workspaceId: string, convId: string, runId: string, msg: MsgRow,
 async function history(convId: string, beforeMsgId: string): Promise<HistoryTurn[]> {
   const rows = await sql<{ role: 'user' | 'assistant'; text: string; state: string; native: HistoryTurn['native'] }[]>`
     select role, text, state, native from (
-      select role, text, state, native, seq from messages
+      select role, case when role = 'user' and context is not null then context || E'\n\n' || text else text end as text, state, native, seq from messages
       where conversation_id = ${convId} and superseded_at is null and role in ('user', 'assistant')
         and seq < (select seq from messages where id = ${beforeMsgId})
       order by seq desc limit ${HISTORY_MESSAGES}
@@ -268,6 +269,23 @@ async function execute(L: Live) {
     if (st?.status !== 'running' || L.cancelled) return;
     const [conn] = await sql<ConnRow[]>`select * from connections where id = ${cfg.connectionId} and workspace_id = ${workspaceId}`;
     if (!conn) throw new Error('This model’s connection was removed.');
+    // per-turn context (e.g. memories): gathered once for the user message, saved with it, so
+    // every replay of this conversation is identical
+    const [input] = await sql<{ id: string; text: string; context: string | null }[]>`
+      select m.id, m.text, m.context from runs r join messages m on m.id = r.input_message_id where r.id = ${runId}`;
+    if (input && input.context == null) {
+      const blocks = await gatherContext({ workspaceId, conversationId: convId, userMessageId: input.id, userText: input.text, modelRef: cfg.modelRef });
+      await sql`update messages set context = ${blocks.length ? renderContext(blocks) : ''} where id = ${input.id} and context is null`;
+    }
+    if (L.cancelled) return;
+    // the system prompt is pinned to the conversation the first time it replies (a later deploy
+    // that changes snippets doesn't rewrite the history of existing conversations)
+    const [conv] = await sql<{ settings: { systemPrompt?: string; persona?: string } }[]>`select settings from conversations where id = ${convId}`;
+    let system = conv?.settings?.systemPrompt;
+    if (!system || (conv?.settings?.persona ?? '') !== (cfg.system ?? '')) {
+      system = systemPrompt(cfg.system);
+      await sql`update conversations set settings = settings || ${sql.json({ systemPrompt: system, persona: cfg.system ?? '' })} where id = ${convId}`;
+    }
     const turns = await history(convId, msgId);
     const adapter = adapterFor(cfg.kind);
     const cred = credentialsFor(conn);
@@ -286,7 +304,7 @@ async function execute(L: Live) {
     for (let round = 0; ; round++) {
       done = null;
       let roundText = false;
-      const stream = adapter.generate(cred, { model: cfg.model, system: cfg.system, history: turns, effort: cfg.effort, maxTokens: cfg.maxTokens, tools: specs.length ? specs : undefined, steps }, L.ac.signal);
+      const stream = adapter.generate(cred, { model: cfg.model, system, history: turns, effort: cfg.effort, maxTokens: cfg.maxTokens, tools: specs.length ? specs : undefined, steps }, L.ac.signal);
       for await (const ev of stream) {
         if (L.cancelled || L.ac.signal.aborted) break;
         if (ev.type === 'thinking') {
