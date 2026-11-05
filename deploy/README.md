@@ -82,3 +82,41 @@ default model and small model.
   a later step.
 - A restart never loses a conversation: a reply that was mid-stream is kept and marked
   "interrupted" with a retry button.
+
+## Attachments and compatible endpoints
+
+Uploads use the `nook-blobs` named volume mounted at `/var/lib/nook/blobs` (private files,
+random storage keys, SELinux relabelled; `:U` maps ownership to the container's node user).
+The installer creates it before starting the app. `NOOK_BLOB_DIR` selects another directory
+for development (default `./.data/blobs`). Do not put live blobs inside the image or delete the
+volume on update. Adapter-node has `BODY_SIZE_LIMIT=22M`; each upload and the total attachments
+in one message are capped at 20 MiB, UTF-8 text at 100 KB, and a message at eight attachments.
+Pending uploads expire after 24 hours, swept on subsequent uploads; queued files stay reserved.
+
+New backups are **directories** containing `database.dump`, `blobs.tar`, and a manifest. The backup
+briefly stops only the app, dumps Postgres and exports blobs while writes/GC are quiesced, then
+restarts the app (also on failure). Expect an interruption during the backup window; active
+replies are saved as interrupted. Copy each whole directory off-host. Old `.dump` backups remain
+usable for pre-upload data and are not automatically deleted by the new retention rule.
+
+To restore a new backup, stop `nook.service`, restore `database.dump` with `pg_restore` into an
+empty database, and import its matching `blobs.tar` into an **empty** `nook-blobs` volume using
+`podman volume import nook-blobs <backup>/blobs.tar`, then start the app. Never combine database
+and blobs from different snapshots. Test restores with a separate database and a separate test
+volume; `podman volume export/import` requires tar on the host. Keep the encryption master key
+separately as before.
+
+Customize → Chat → Connections also offers **OpenAI compatible**. Enter the full API base
+(e.g. `http://127.0.0.1:11434/v1`), optional API key, label, and optionally comma-separated manual
+model ids when `/models` is unavailable. Inside Podman, loopback is the app container; use a
+reachable host/LAN address for a host model server. Discovered models default to text-only; a
+manual model entry can explicitly enable image support. PDF input uses the first-party Anthropic
+or OpenAI adapter; compatible servers vary too much to claim portable PDF support.
+
+**Explicit SSRF choice:** only workspace owners may configure endpoints. Private RFC1918/LAN
+addresses and loopback are intentionally allowed so owners can run Ollama, LM Studio, vLLM, etc.
+Use trusted endpoints: these connections can reach local services and receive conversation data.
+HTTP(S) only, no URL credentials, redirects disabled, metadata/link-local addresses and IPv6 ULA
+(`fc00::/7`, including `fd00::/8`) blocked. All DNS answers are checked and a checked address is
+pinned for each socket connection. Host firewall/egress rules remain appropriate for restricting
+which LAN services the app can reach. This is not a general public URL fetcher.

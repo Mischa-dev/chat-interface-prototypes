@@ -14,4 +14,5 @@ export const partRenderers: Record<string, Component<PartProps>> = {
 export const inlineParts = new Set(['tool']);
 
 import ArtifactPart from './ArtifactPart.svelte'; partRenderers.artifact = ArtifactPart as Component<PartProps>;
+
 import MemoryPart from '../memory/MemoryPart.svelte'; partRenderers.memory = MemoryPart as Component<PartProps>;

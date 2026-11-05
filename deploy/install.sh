@@ -50,6 +50,9 @@ fi
 chmod 600 ~/.config/nook/nook.env
 grep -q CHANGE_ME ~/.config/nook/nook.env && die "~/.config/nook/nook.env still has CHANGE_ME values (Access team domain + AUD tag): edit it and re-run"
 
+echo "== blob storage"
+podman volume exists nook-blobs || podman volume create nook-blobs >/dev/null
+
 echo "== image"
 podman build -t localhost/nook:latest -f deploy/Containerfile .
 

@@ -98,6 +98,7 @@
     if (e.key === 'Backspace' && !value && chat.pending.length) { const a = chat.pending.at(-1); if (a) dropAttachment(a.id); }
   }
   function dropAttachment(id: string) {
+    chat.remote?.removeUpload(id);
     const a = chat.pending.find((x) => x.id === id);
     if (a?.thumb?.startsWith('url(blob:')) URL.revokeObjectURL(a.thumb.slice(4, -1));
     chat.pending = chat.pending.filter((x) => x.id !== id);
@@ -106,6 +107,7 @@
     const files = Array.from(e.clipboardData?.files ?? []);
     if (!files.length) return;
     e.preventDefault();
+    if (chat.remote) { chat.remote.upload(files); return; }
     for (const f of files) chat.addPending({ id: uid('a'), kind: f.type.startsWith('image/') ? 'image' : 'file', name: f.name || 'Pasted image', meta: 'Pasted', thumb: f.type.startsWith('image/') ? `url(${URL.createObjectURL(f)})` : undefined });
   }
 

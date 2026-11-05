@@ -67,6 +67,9 @@ export interface Attachment {
   kind: 'image' | 'file' | 'text' | 'link';
   name: string;
   meta: string;
+  url?: string;
+  uploadProgress?: number;
+  uploadError?: string;
   /** css background for thumbnails (gradient or url()) */
   thumb?: string;
 }

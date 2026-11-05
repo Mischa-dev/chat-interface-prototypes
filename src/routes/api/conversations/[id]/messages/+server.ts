@@ -5,7 +5,8 @@ import { accept } from '$lib/server/runs';
 
 const Send = z.object({
   requestId: z.string().regex(/^[\w-]{6,100}$/),
-  text: z.string().min(1).max(100_000),
+  text: z.string().max(100_000),
+  attachmentIds: z.array(z.string().regex(/^[\w-]{3,64}$/)).max(8).optional(),
   mode: z.enum(['send', 'steer', 'queue', 'interrupt']).optional(),
   modelId: z.string().max(200).optional(),
   effort: z.enum(['low', 'medium', 'high', 'max']).optional(),

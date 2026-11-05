@@ -13,8 +13,27 @@
   import { ui } from './ui.svelte';
   import { shell } from '../shell/shell.svelte';
   import { themes } from '../shell/themes';
+  import { api } from '../core/remote';
+  import type { Thread } from '../core/types';
   import Connections from './Connections.svelte';
   import MemoryPanel from './memory/MemoryPanel.svelte';
+
+  let importingChats = $state(false);
+  async function importBrowserChats() {
+    if (importingChats) return;
+    try {
+      const data = JSON.parse(localStorage.getItem('nook.data.v1') ?? '{"threads":[]}');
+      if (!Array.isArray(data.threads)) throw new Error('No valid browser chats found');
+      const threads = (data.threads as Thread[]).filter((t) => Array.isArray(t.messages) && t.messages.length);
+      const count = threads.reduce((n, t) => n + t.messages.length, 0);
+      if (!threads.length) { toast('No browser chats found on this device'); return; }
+      if (!confirm(`Import ${threads.length} chats, ${count} messages from this browser?\n\nText only: demo attachments, artifacts, tool data and drafts are not imported. Existing imports are skipped. Browser data is kept.`)) return;
+      importingChats = true;
+      const result = await api<{ conversations: number; messages: number }>('/api/import', { method: 'POST', body: { threads: threads.map((t) => ({ id: t.id, title: t.title, pinned: t.pinned, updatedAt: t.updatedAt, messages: t.messages.map((m) => ({ id: m.id, text: m.text, author: m.author, at: m.at })) })) }, retries: 0 });
+      await chat.remote?.loadList();
+      toast(`Imported ${result.conversations} chats, ${result.messages} messages`);
+    } catch (e) { toast((e as Error).message); } finally { importingChats = false; }
+  }
 
   const tabs = [
     { id: 'look', label: 'Look', icon: 'brush' },
@@ -208,7 +227,7 @@
           {@render toggle('Focus dim', 'Dim the scene a little more while chatting', r.focusDim, (v) => set('focusDim', v))}
           {@render toggle('Film grain', 'A whisper of noise over everything', r.grain, (v) => set('grain', v))}
         {:else if ui.customizeTab === 'chat'}
-          {#if chat.remote}<MemoryPanel /><Connections />{/if}
+          {#if chat.remote}<MemoryPanel /><Connections /><button type="button" class="try" disabled={importingChats} onclick={importBrowserChats}><Icon name="download" size={14} />{importingChats ? 'Importing…' : 'Import old browser chats…'}</button>{/if}
           <h3>Messages</h3>
           <div class="styles">
             {#each [{ v: 'minimal', l: 'Minimal' }, { v: 'bubbles', l: 'Bubbles' }, { v: 'terminal', l: 'Terminal' }, { v: 'cards', l: 'Cards' }] as const as s (s.v)}

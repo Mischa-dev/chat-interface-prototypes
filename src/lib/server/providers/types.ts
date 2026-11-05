@@ -19,7 +19,10 @@ export interface ModelDescriptor {
 }
 
 /** a past turn as the adapter needs it: portable text, plus native content when we have it */
+export interface HistoryAttachment { name: string; mime: string; kind: 'image' | 'file' | 'text'; data: string; text?: string }
+
 export interface HistoryTurn {
+  attachments?: HistoryAttachment[];
   role: 'user' | 'assistant';
   text: string;
   /** provider-native content for exact replay (e.g. Anthropic content blocks incl. thinking signatures).

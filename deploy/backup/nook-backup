@@ -1,17 +1,32 @@
 #!/usr/bin/env bash
-# Daily Postgres backup for nook: custom-format dump, private permissions, written to a temp file and
-# renamed only after pg_dump succeeds (a failed dump never looks like a good backup). Keeps 14 days.
+# Coherent DB + immutable blobs snapshot: briefly stop the app (graceful run recovery), leave
+# Postgres running, dump and export, then resume the app even if a backup fails.
 set -euo pipefail
 umask 077
 DIR="${NOOK_BACKUP_DIR:-$HOME/nook-backups}"
 mkdir -p "$DIR"
 chmod 700 "$DIR"
-OUT="$DIR/nook-$(date +%F-%H%M).dump"
+exec 9>"$DIR/.backup.lock"
+flock -n 9 || { echo 'nook-backup: already running' >&2; exit 1; }
+OUT="$DIR/nook-$(date +%F-%H%M%S)"
 TMP="$OUT.partial"
-trap 'rm -f "$TMP"' EXIT
-podman exec nook-db pg_dump -U nook -d nook -Fc > "$TMP"
-# a valid custom-format dump starts with "PGDMP"
-head -c 5 "$TMP" | grep -q PGDMP || { echo "nook-backup: dump looks invalid" >&2; exit 1; }
+RESUME=0
+cleanup() {
+  if [ "$RESUME" = 1 ]; then systemctl --user start nook.service; fi
+  rm -rf -- "$TMP"
+}
+trap cleanup EXIT
+mkdir "$TMP"
+if systemctl --user is-active --quiet nook.service; then
+  RESUME=1
+  systemctl --user stop nook.service
+fi
+podman exec nook-db pg_dump -U nook -d nook -Fc > "$TMP/database.dump"
+head -c 5 "$TMP/database.dump" | grep -q PGDMP || { echo 'nook-backup: invalid dump' >&2; exit 1; }
+podman volume export nook-blobs > "$TMP/blobs.tar"
+tar -tf "$TMP/blobs.tar" >/dev/null
+printf 'nook database + nook-blobs; app quiesced; %s\n' "$(date -Is)" > "$TMP/manifest.txt"
+if [ "$RESUME" = 1 ]; then systemctl --user start nook.service; RESUME=0; fi
 mv "$TMP" "$OUT"
-find "$DIR" -name 'nook-*.dump' -mtime +14 -delete
-echo "nook-backup: wrote $OUT ($(du -h "$OUT" | cut -f1))"
+find "$DIR" -maxdepth 1 -type d -name 'nook-20*' ! -name '*.partial' -mtime +14 -exec rm -rf -- {} +
+echo "nook-backup: wrote $OUT"

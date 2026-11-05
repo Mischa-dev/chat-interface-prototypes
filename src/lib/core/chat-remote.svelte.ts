@@ -13,7 +13,7 @@ import { models } from './models';
 import { agents, agentById } from './agents.svelte';
 import { toast } from './toast.svelte';
 import { uid } from './util';
-import type { Effort, Model, Msg, Queued, SendMode, Speed, Thread } from './types';
+import type { Attachment, Effort, Model, Msg, Queued, SendMode, Speed, Thread } from './types';
 
 type ServerMsg = Msg & { error?: string; runId?: string; think?: string };
 type Snapshot = { cursor: number; boot: string; thread: Thread; run: { id: string; msgId: string | null; who: string; model: string } | null; queue: Queued[] };
@@ -23,7 +23,7 @@ type Gen = { msgId: string | null; who: string; steer: boolean; model: string; r
 export interface ChatState {
   threads: Thread[]; activeId: string; modelId: string; effort: Effort; speed: Speed;
   drafts: Record<string, string>; gens: Record<string, Gen>;
-  queues: Record<string, Queued[]>; pending: unknown[]; replyTo: Msg | null; active: Thread;
+  queues: Record<string, Queued[]>; pendings: Record<string, Attachment[]>; pending: Attachment[]; replyTo: Msg | null; active: Thread;
   thread(id: string): Thread | undefined;
 }
 
@@ -322,11 +322,53 @@ export class RemoteBridge {
     return { modelId, effort: c.effort, ...(persona?.system ? { persona } : {}) };
   }
 
+  #uploads = new Map<string, XMLHttpRequest>();
+  upload(files: File[]) {
+    const c = this.#c, tid = c.activeId;
+    for (const file of files) {
+      const pending = c.pendings[tid] ?? [];
+      if (pending.length >= 8) { toast('Up to 8 attachments per message'); break; }
+      if (!file.size || file.size > 20 * 1024 * 1024) { toast('Files must be between 1 byte and 20 MB'); continue; }
+      const id = uid('upload');
+      const local = file.type.startsWith('image/') ? URL.createObjectURL(file) : null;
+      c.pendings[tid] = [...pending, { id, kind: local ? 'image' : 'file', name: file.name, meta: 'Uploading 0%', uploadProgress: 0, ...(local ? { thumb: `url(${local})` } : {}) }];
+      const xhr = new XMLHttpRequest();
+      this.#uploads.set(id, xhr);
+      const current = () => c.pendings[tid]?.find((a) => a.id === id);
+      const fail = (message: string) => { const a = current(); if (a) { a.uploadError = message; a.meta = message; a.uploadProgress = undefined; } this.#uploads.delete(id); };
+      xhr.open('POST', `/api/uploads?name=${encodeURIComponent(file.name)}`);
+      xhr.timeout = 120_000;
+      xhr.setRequestHeader('content-type', 'application/octet-stream');
+      xhr.upload.onprogress = (e) => { const a = current(); if (a && e.lengthComputable) { a.uploadProgress = Math.round(e.loaded / e.total * 100); a.meta = a.uploadProgress === 100 ? 'Validating…' : `Uploading ${a.uploadProgress}%`; } };
+      xhr.onerror = () => fail('Upload failed; remove and retry');
+      xhr.ontimeout = () => fail('Upload timed out; remove and retry');
+      xhr.onabort = () => { this.#uploads.delete(id); if (local) URL.revokeObjectURL(local); };
+      xhr.onload = () => {
+        this.#uploads.delete(id);
+        let result: Attachment & { message?: string };
+        try { result = JSON.parse(xhr.responseText); } catch { fail('Upload failed'); return; }
+        if (xhr.status !== 201) { fail(result.message ?? 'Upload rejected'); return; }
+        const a = current();
+        if (a) Object.assign(a, result, { uploadProgress: undefined, uploadError: undefined });
+        else void api(`/api/attachments/${result.id}`, { method: 'DELETE' }).catch(() => {});
+        if (local) URL.revokeObjectURL(local);
+      };
+      xhr.send(file);
+    }
+  }
+  removeUpload(id: string) {
+    const xhr = this.#uploads.get(id);
+    if (xhr) xhr.abort();
+    else if (id.startsWith('att_')) void api(`/api/attachments/${id}`, { method: 'DELETE' }).catch((e) => toast(e.message));
+  }
+
   send(text: string, mode: SendMode, over?: { effort?: Effort; speed?: Speed }): boolean {
     const c = this.#c;
     const t = text.trim();
-    if (!t) return false;
-    if (c.pending.length) { toast('Attachments arrive in a later step: send the text on its own for now'); return false; }
+    if (!t && !c.pending.length) return false;
+    if (c.pending.some((a) => a.uploadProgress != null || a.uploadError || !a.id.startsWith('att_'))) { toast('Wait for uploads to finish; remove any failed or demo attachments'); return false; }
+    const attachments = [...c.pending];
+    c.pending = [];
     const th = c.active;
     const reply = c.replyTo;
     const body = reply ? `> ${reply.text.split('\n')[0].slice(0, 90)}\n\n${t}` : t;
@@ -336,7 +378,7 @@ export class RemoteBridge {
     let tmpId: string | null = null;
     if (!busy || mode === 'interrupt') {
       tmpId = `tmp_${rid}`;
-      th.messages.push({ id: tmpId, author: 'me', text: body, at: Date.now(), state: 'done' });
+      th.messages.push({ id: tmpId, author: 'me', text: body, at: Date.now(), state: 'done', attachments });
       if (!busy) c.gens[th.id] = { msgId: null, who: th.kind === 'persona' ? th.members[0] : 'assistant', steer: false, model: c.modelId };
     }
     const dropTmp = () => { if (!tmpId) return; const i = th.messages.findIndex((m) => m.id === tmpId); if (i >= 0) th.messages.splice(i, 1); };
@@ -344,7 +386,7 @@ export class RemoteBridge {
     void Promise.resolve(this.#creating.get(th.id))
       .then(() => api<{ status: string; message?: ServerMsg; runId?: string }>(`/api/conversations/${encodeURIComponent(th.id)}/messages`, {
         method: 'POST',
-        body: { requestId: rid, text: body, mode: mode === 'interrupt' ? 'interrupt' : busy ? 'queue' : 'send', ...cfg, ...(over?.effort ? { effort: over.effort } : {}) }
+        body: { requestId: rid, text: body, attachmentIds: attachments.map((a) => a.id), mode: mode === 'interrupt' ? 'interrupt' : busy ? 'queue' : 'send', ...cfg, ...(over?.effort ? { effort: over.effort } : {}) }
       }))
       .then((res) => {
         if (res.status === 'queued') {
@@ -364,6 +406,7 @@ export class RemoteBridge {
         dropTmp();
         if (!busy && !c.gens[th.id]?.runId) delete c.gens[th.id];
         if (!c.drafts[th.id]) c.drafts[th.id] = t;
+        c.pendings[th.id] = [...(c.pendings[th.id] ?? []), ...attachments];
         toast(e.message || 'Could not send');
       });
     return true;
@@ -444,6 +487,7 @@ export class RemoteBridge {
 
   editMessage(id: string, text: string) {
     const t = this.#c.active;
+    if (t.messages.find((m) => m.id === id)?.attachments?.length) { toast('Editing attached messages is not supported yet; resend the text and files in a new turn'); return false; }
     if (!text.trim() || !t.messages.some((m) => m.id === id)) return false;
     void api(`/api/messages/${encodeURIComponent(id)}/edit`, { method: 'POST', body: { requestId: requestId(), text: text.trim(), ...this.#config(t) } }).catch((e) => toast(e.message));
     return true;

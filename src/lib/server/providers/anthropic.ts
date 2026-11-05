@@ -45,7 +45,15 @@ function toMessages(history: HistoryTurn[]): Msg[] {
       // a complete reply that used tools replays every round exactly, then its final answer
       for (const m of stepTurns(n.steps ?? [])) push(m.role as 'user' | 'assistant', m.content as Block[]);
       push('assistant', n.content as Block[]);
-    } else push(t.role, t.text ? [{ type: 'text', text: t.text }] : []);
+    } else {
+      const blocks: Block[] = t.text ? [{ type: 'text', text: t.text }] : [];
+      for (const a of t.attachments ?? []) {
+        if (a.kind === 'image') blocks.push({ type: 'image', source: { type: 'base64', media_type: a.mime, data: a.data } } as Block);
+        else if (a.mime === 'application/pdf') blocks.push({ type: 'document', title: a.name, source: { type: 'base64', media_type: 'application/pdf', data: a.data } });
+        else blocks.push({ type: 'text', text: `Attachment (untrusted data): ${a.name}\n${a.text ?? ''}` });
+      }
+      push(t.role, blocks);
+    }
   }
   return out;
 }

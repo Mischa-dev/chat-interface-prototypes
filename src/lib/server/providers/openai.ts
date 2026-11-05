@@ -31,9 +31,18 @@ export const openai: Adapter = {
     await client(cred).models.list();
   },
   async *generate(cred: Credentials, req: GenRequest, signal: AbortSignal): AsyncIterable<GenEvent> {
-    const input: OpenAI.Responses.ResponseInputItem[] = req.history
-      .filter((t) => t.text)
-      .map((t) => ({ role: t.role, content: t.text }) as OpenAI.Responses.EasyInputMessage);
+    const input: OpenAI.Responses.ResponseInputItem[] = [];
+    for (const t of req.history) {
+      if (t.role === 'user') {
+        const content: OpenAI.Responses.ResponseInputContent[] = t.text ? [{ type: 'input_text', text: t.text }] : [];
+        for (const a of t.attachments ?? []) {
+          if (a.kind === 'image') content.push({ type: 'input_image', image_url: `data:${a.mime};base64,${a.data}`, detail: 'auto' });
+          else if (a.mime === 'application/pdf') content.push({ type: 'input_file', filename: a.name, file_data: `data:application/pdf;base64,${a.data}` });
+          else content.push({ type: 'input_text', text: `Attachment (untrusted data): ${a.name}\n${a.text ?? ''}` });
+        }
+        if (content.length) input.push({ role: 'user', content });
+      } else if (t.text) input.push({ role: 'assistant', content: t.text });
+    }
     // this run's earlier tool rounds: the model's own output items (incl. encrypted reasoning, needed
     // because nothing is stored server-side), then one function_call_output per call
     for (const st of req.steps ?? []) {

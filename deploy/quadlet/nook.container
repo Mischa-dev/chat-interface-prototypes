@@ -14,6 +14,9 @@ Secret=nook_master_key,type=env,target=NOOK_MASTER_KEY
 Secret=nook_database_url,type=env,target=DATABASE_URL
 # adapter-node waits at most this long for in-flight requests (must stay below StopTimeout)
 Environment=SHUTDOWN_TIMEOUT=8
+Environment=BODY_SIZE_LIMIT=22M
+Environment=NOOK_BLOB_DIR=/var/lib/nook/blobs
+Volume=nook-blobs:/var/lib/nook/blobs:U,Z
 # time to mark running replies as interrupted and close the database cleanly
 StopTimeout=20
 

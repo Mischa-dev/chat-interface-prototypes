@@ -41,6 +41,7 @@
   function fromInput(e: Event) {
     const list = (e.currentTarget as HTMLInputElement).files;
     if (!list?.length) return;
+    if (chat.remote) { chat.remote.upload(Array.from(list)); (e.currentTarget as HTMLInputElement).value = ''; ui.close(); return; }
     for (const f of Array.from(list)) {
       const img = f.type.startsWith('image/');
       add({ kind: img ? 'image' : 'file', name: f.name, meta: `${(f.size / 1024).toFixed(0)} KB`, thumb: img ? `url(${URL.createObjectURL(f)})` : undefined });
@@ -64,6 +65,7 @@
 <div class="am">
   <div class="body scroll-thin" data-scroll>
     {#if ui.mobile}<h2 class="ttl">Add to message</h2>{/if}
+    {#if !chat.remote}
     <button class="clip" type="button" onclick={addClip}>
       <span class="cthumb" style:background-image="url({clip.src})"></span>
       <span class="ct"><b>Paste screenshot</b><small>From clipboard · {clip.ago.replace('Copied ', '')}</small></span>
@@ -80,12 +82,14 @@
       {/each}
     </div>
 
+    {/if}
     <div class="primary">
       {#each actions.slice(0, 3) as a (a.id)}
         <button type="button" class="act" onclick={a.run}><Icon name={a.icon} size={20} /><span>{a.label}</span></button>
       {/each}
     </div>
 
+    {#if !chat.remote}
     <button type="button" class="more" aria-expanded={more} onclick={() => (more = !more)}>
       <span>More</span><span class="chev"><Icon name="down" size={16} /></span>
     </button>
@@ -98,6 +102,7 @@
           <button type="button" class="row" onclick={() => addFile(f)}><Icon name={f.icon} size={18} /><span class="ct"><b>{f.name}</b><small>{f.meta}</small></span></button>
         {/each}
       </div>
+    {/if}
     {/if}
   </div>
   {#if picked.length}

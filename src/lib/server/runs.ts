@@ -16,6 +16,7 @@
  *  - Runs live in this process, independent of any request: closing the phone never stops one.
  *  - A live run is registered synchronously when launched; cancelling it is effective whether it
  *    hasn't started streaming yet, is mid-stream, or is about to finish. */
+import { historyAttachments } from './blobs';
 import { error } from '@sveltejs/kit';
 import { sql, type Tx } from './db';
 import { publish } from './bus';
@@ -30,7 +31,7 @@ import type { Principal } from './auth';
 import { env } from '$env/dynamic/private';
 
 export type SendMode = 'send' | 'steer' | 'queue' | 'interrupt';
-export interface SendBody { requestId: string; text: string; mode?: SendMode; modelId?: string; effort?: Effort; persona?: { agentId: string; system: string } }
+export interface SendBody { requestId: string; text: string; attachmentIds?: string[]; mode?: SendMode; modelId?: string; effort?: Effort; persona?: { agentId: string; system: string } }
 export interface RunConfig { modelRef: string; connectionId: string; kind: ConnectionKind; model: string; effort: Effort; system?: string; author: string; maxTokens: number; /** tool names, frozen at acceptance */ tools?: string[] }
 
 const MAX_TEXT = 100_000;
@@ -57,7 +58,7 @@ let shuttingDown = false;
 
 function check(body: SendBody) {
   if (typeof body?.requestId !== 'string' || !/^[\w-]{6,100}$/.test(body.requestId)) error(400, 'requestId required');
-  if (typeof body.text !== 'string' || !body.text.trim()) error(400, 'text required');
+  if (typeof body.text !== 'string' || (!body.text.trim() && !body.attachmentIds?.length)) error(400, 'text required');
   if (body.text.length > MAX_TEXT) error(413, 'Message too long');
   if (body.effort && !EFFORTS.has(body.effort)) error(400, 'bad effort');
 }
@@ -174,6 +175,29 @@ export async function accept(p: Principal, convId: string, body: SendBody) {
     const prior = await claimRequest(tx, p.workspaceId, body.requestId, 'send', convId);
     if (prior) return { kind: 'duplicate' as const, result: prior };
     const c = (await lockConversation(tx, p.workspaceId, convId))!;
+    const selected = await resolveModel(p, cfg.modelRef);
+    const priorVisuals = await tx`select a.id, a.mime from attachments a join messages m on m.id = a.message_id
+      where a.workspace_id = ${p.workspaceId} and a.conversation_id = ${convId} and m.superseded_at is null
+      and (a.kind = 'image' or a.mime = 'application/pdf') limit 1`;
+    if (priorVisuals.length && !selected?.model.caps.vision) error(400, 'This conversation contains images/PDFs; choose a vision model');
+    if (cfg.kind === 'openai-compatible') {
+      const pdf = await tx`select a.id from attachments a join messages m on m.id = a.message_id where a.workspace_id = ${p.workspaceId}
+        and a.conversation_id = ${convId} and m.superseded_at is null and a.mime = 'application/pdf' limit 1`;
+      if (pdf.length) error(400, 'This conversation contains PDFs; choose Anthropic or OpenAI');
+    }
+    const ids = body.attachmentIds ?? [];
+    if (ids.length > 8 || new Set(ids).size !== ids.length || ids.some((id) => typeof id !== 'string')) error(400, 'Up to 8 unique attachment ids allowed');
+    if (ids.length) {
+      const files = await tx<{ id: string; kind: string; mime: string; size: number }[]>`select id, kind, mime, size from attachments
+        where workspace_id = ${p.workspaceId} and id in ${tx(ids)} and message_id is null and request_id is null for update`;
+      if (files.length !== ids.length) error(400, 'Attachment missing, already sent, or belongs to another workspace');
+      if (files.reduce((n, a) => n + Number(a.size), 0) > 20 * 1024 * 1024) error(413, 'Attachments per message are limited to 20 MB total');
+      const model = await resolveModel(p, cfg.modelRef);
+      if (files.some((a) => a.kind === 'image' || a.mime === 'application/pdf') && !model?.model.caps.vision) error(400, 'This model does not support images or PDF files');
+      if (cfg.kind === 'openai-compatible' && files.some((a) => a.mime === 'application/pdf')) error(400, 'PDF input is not portable across compatible servers; use Anthropic or OpenAI, or upload extracted text');
+      await tx`update attachments set conversation_id = ${convId}, request_id = ${body.requestId}
+        where workspace_id = ${p.workspaceId} and id in ${tx(ids)}`;
+    }
     const running = await runningRun(tx, convId);
     let cancelled: Cancelled | null = null;
     if (running && mode === 'interrupt') cancelled = await cancelInTx(tx, p.workspaceId, running);
@@ -223,23 +247,35 @@ function launch(workspaceId: string, convId: string, runId: string, msg: MsgRow,
 }
 
 async function history(convId: string, beforeMsgId: string): Promise<HistoryTurn[]> {
-  const rows = await sql<{ role: 'user' | 'assistant'; text: string; state: string; native: HistoryTurn['native'] }[]>`
-    select role, text, state, native from (
-      select role, case when role = 'user' and context is not null then context || E'\n\n' || text else text end as text, state, native, seq from messages
+  const rows = await sql<{ id: string; workspace_id: string; role: 'user' | 'assistant'; text: string; state: string; native: HistoryTurn['native']; attachment_size: number }[]>`
+    select *, (select coalesce(sum(a.size), 0) from attachments a where a.workspace_id = recent.workspace_id and a.message_id = recent.id) as attachment_size from (
+      select id, workspace_id, role, case when role = 'user' and context is not null then context || E'\n\n' || text else text end as text, state, native, seq from messages
       where conversation_id = ${convId} and superseded_at is null and role in ('user', 'assistant')
         and seq < (select seq from messages where id = ${beforeMsgId})
       order by seq desc limit ${HISTORY_MESSAGES}
     ) recent order by seq`;
   // keep the newest turns within a character budget (the oldest drop off first)
-  let budget = HISTORY_CHARS;
+  let budget = HISTORY_CHARS, blobBudget = 40 * 1024 * 1024;
   const kept: (typeof rows)[number][] = [];
   for (let i = rows.length - 1; i >= 0; i--) {
     budget -= rows[i].text.length + JSON.stringify(rows[i].native ?? '').length;
-    if (budget < 0 && kept.length) break;
+    blobBudget -= Number(rows[i].attachment_size);
+    if ((budget < 0 || blobBudget < 0) && kept.length) break;
     kept.unshift(rows[i]);
   }
   // native content replays only for complete replies; a stopped reply goes back as plain text
-  return kept.filter((r) => r.text || r.native).map((r) => ({ role: r.role, text: r.text, native: r.state === 'done' ? r.native : null }));
+  const turns = await Promise.all(kept.map(async (r) => ({ role: r.role, text: r.text, native: r.state === 'done' ? r.native : null, attachments: r.role === 'user' ? await historyAttachments(r.workspace_id, r.id) : [] })));
+  // Regeneration and queued runs also build history here. Check the effective model again so a
+  // text-only model can never receive images through a later model switch or queued prefix.
+  const binary = turns.flatMap((t) => t.attachments).filter((a) => a.kind === 'image' || a.mime === 'application/pdf');
+  if (binary.length) {
+    const [current] = await sql<{ config: RunConfig; models: import('./providers').ModelDescriptor[] }[]>`
+      select r.config, c.models from messages m join runs r on r.id = m.run_id and r.workspace_id = m.workspace_id
+      join connections c on c.id = r.config->>'connectionId' and c.workspace_id = r.workspace_id where m.id = ${beforeMsgId}`;
+    if (!current?.models.find((m) => m.id === current.config.model)?.caps.vision) error(400, 'This history requires a vision model');
+    if (current.config.kind === 'openai-compatible' && binary.some((a) => a.mime === 'application/pdf')) error(400, 'PDF history requires Anthropic or OpenAI');
+  }
+  return turns;
 }
 
 /** write partial text under the conversation lock, only while the run is still running.

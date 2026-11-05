@@ -146,7 +146,9 @@
           {#if m.attachments?.length}
             <div class="atts">
               {#each m.attachments as a (a.id)}
-                {#if a.thumb}<span class="img" style:background-image={a.thumb} title={a.name}></span>
+                {#if a.url}<a href={a.url} target="_blank" rel="noopener noreferrer" aria-label="Download {a.name}">
+                {#if a.thumb}<span class="img" style:background-image={a.thumb} title={a.name}></span>{:else}<span class="file"><Icon name="file" size={15} />{a.name}</span>{/if}</a>
+                {:else if a.thumb}<span class="img" style:background-image={a.thumb} title={a.name}></span>
                 {:else}<span class="file"><Icon name={a.kind === 'link' ? 'link' : 'file'} size={15} />{a.name}</span>{/if}
               {/each}
             </div>
@@ -210,7 +212,8 @@
   .dots i:nth-child(2) { animation-delay: 0.15s; } .dots i:nth-child(3) { animation-delay: 0.3s; }
   @keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-4px); opacity: 1; } }
 
-  .atts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .atts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .atts a { display: flex; color: inherit; text-decoration: none; }
   .me .atts { justify-content: flex-end; }
   .img { width: 132px; height: 96px; border-radius: var(--r-md); background-size: cover; background-position: center; image-rendering: pixelated; box-shadow: 0 0 0 1px var(--line); }
   .file { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--hl); font-size: 0.84em; }
