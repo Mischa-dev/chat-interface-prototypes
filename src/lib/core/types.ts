@@ -99,6 +99,8 @@ export interface Msg {
   /** a steer note was folded into this reply */
   steeredAt?: number;
   edited?: boolean;
+  /** server mode: why a reply stopped (provider error, restart, refusal) */
+  error?: string;
 }
 
 export type ThreadKind = 'chat' | 'persona' | 'group';

@@ -37,7 +37,9 @@ export const models: Model[] = [
   { id: 'qwen', provider: 'local', name: 'Qwen (local)', short: 'Qwen local', note: 'Runs on this machine', ctx: '128K', caps: { effort: [], fast: false, steer: false, vision: false, voice: false }, tick: 30, think: 0.3 }
 ];
 
-export const modelById = (id: string) => models.find((m) => m.id === id) ?? models[0];
+/** shown before any model exists (server mode with no API key yet) */
+const NO_MODEL: Model = { id: '', provider: 'local', name: 'No model yet', short: 'no model', note: 'Add an API key in Customize → Connections', ctx: '', caps: { effort: [], fast: false, steer: false, vision: false, voice: false }, tick: 0, think: 0 };
+export const modelById = (id: string) => models.find((m) => m.id === id) ?? models[0] ?? NO_MODEL;
 
 export const effortLabel: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', max: 'Max' };
 

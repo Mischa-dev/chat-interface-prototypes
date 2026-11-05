@@ -1,0 +1,19 @@
+[Unit]
+Description=nook Postgres
+
+[Container]
+ContainerName=nook-db
+Image=docker.io/library/postgres:17
+Network=nook.network
+Volume=nook-pgdata:/var/lib/postgresql/data:Z
+Environment=POSTGRES_USER=nook POSTGRES_DB=nook
+Secret=nook_db_password,type=env,target=POSTGRES_PASSWORD
+# never published to the host: only the app container reaches it
+HealthCmd=pg_isready -U nook -d nook
+HealthInterval=10s
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

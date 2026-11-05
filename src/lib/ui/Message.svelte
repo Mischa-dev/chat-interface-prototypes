@@ -155,7 +155,7 @@
             {:else if m.state === 'thinking' && !m.text}<span class="dots" aria-label="Thinking"><i></i><i></i><i></i></span>
             {:else}<Markdown text={m.text} streaming={m.state === 'streaming'} />{/if}
           {/if}
-          {#if m.state === 'stopped'}<span class="stopped">Stopped</span>{/if}
+          {#if m.error}<span class="stopped err" role="status">{m.error}</span>{:else if m.state === 'stopped'}<span class="stopped">Stopped</span>{/if}
           {#key burst}{#if burst}<span class="burst" aria-hidden="true"><Icon name="heart" size={40} stroke={1.5} /></span>{/if}{/key}
         </div>
         {#if m.artifact}<ArtifactCard {m} />{/if}
@@ -202,6 +202,7 @@
   .plain { white-space: pre-wrap; overflow-wrap: anywhere; }
   .tag { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72em; font-weight: 600; color: var(--accent); margin: 0 4px 4px; letter-spacing: 0.01em; }
   .stopped { display: inline-block; margin-top: 4px; font-size: 0.75em; color: var(--fg-3); font-style: italic; }
+  .stopped.err { font-style: normal; color: color-mix(in srgb, var(--danger) 80%, var(--fg-2)); }
   .dots { display: inline-flex; gap: 4px; padding: 6px 0; }
   .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--fg-3); animation: dot 1.2s ease-in-out infinite; }
   .dots i:nth-child(2) { animation-delay: 0.15s; } .dots i:nth-child(3) { animation-delay: 0.3s; }

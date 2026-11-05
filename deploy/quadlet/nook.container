@@ -1,0 +1,21 @@
+[Unit]
+Description=nook app
+Requires=nook-db.service
+After=nook-db.service
+
+[Container]
+ContainerName=nook
+Image=localhost/nook:latest
+Network=nook.network
+# loopback only: cloudflared on this host is the only way in (so Access can't be bypassed)
+PublishPort=127.0.0.1:3900:3000
+EnvironmentFile=%h/.config/nook/nook.env
+Secret=nook_master_key,type=env,target=NOOK_MASTER_KEY
+Secret=nook_database_url,type=env,target=DATABASE_URL
+
+[Service]
+Restart=always
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

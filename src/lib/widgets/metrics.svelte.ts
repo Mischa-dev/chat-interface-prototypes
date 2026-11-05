@@ -2,7 +2,7 @@
 import { chat } from '../core/chat.svelte';
 import { agents } from '../core/agents.svelte';
 
-const ctxSize = (s: string) => (s.endsWith('M') ? parseFloat(s) * 1_000_000 : parseFloat(s) * 1000);
+const ctxSize = (s: string) => { const n = parseFloat(s); return Number.isFinite(n) && n > 0 ? (s.endsWith('M') ? n * 1_000_000 : n * 1000) : 200_000; };
 class Metrics {
   tokens = $derived(Math.round(chat.active.messages.reduce((n, m) => n + m.text.length + (m.thoughts?.join(' ').length ?? 0), 0) / 4) + 2400);
   ctxPct = $derived(Math.min(99, Math.max(1, Math.round((this.tokens / ctxSize(chat.model.ctx)) * 100 * 40))));

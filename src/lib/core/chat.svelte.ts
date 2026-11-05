@@ -11,6 +11,8 @@ import { planFor, personaReply, steerAcks, type Plan } from './replies';
 import type { Attachment, Effort, Msg, Queued, SendMode, Speed, Thread } from './types';
 import { sleep, uid } from './util';
 import { toast } from './toast.svelte';
+import { RemoteBridge } from './chat-remote.svelte';
+import type { Session } from './remote';
 
 type Over = { effort?: Effort; speed?: Speed };
 interface Gen { msgId: string | null; who: string; steer: boolean; model: string }
@@ -87,7 +89,7 @@ class Chat {
 
   /** write the latest snapshot now (also used on pagehide) */
   #flush = () => {
-    if (!this.#dirty) return;
+    if (!this.#dirty || this.remote) return; // server mode: the server is the store
     clearTimeout(this.#saveT); this.#saveT = 0;
     const strip = (a: Attachment) => (a.thumb?.includes('blob:') ? { ...a, thumb: undefined } : a);
     const snap = $state.snapshot(this.threads).map((t) => ({ ...t, messages: t.messages.map((m) => (m.attachments ? { ...m, attachments: m.attachments.map(strip) } : m)) }));
@@ -107,9 +109,25 @@ class Chat {
     if (typeof window !== 'undefined') {
       addEventListener('pagehide', this.#flush);
       document.addEventListener('visibilitychange', () => { if (document.hidden) this.#flush(); });
-      // queues restored from a previous session resume on their own (nothing is running after a reload)
-      for (const id of Object.keys(this.queues)) if (this.queues[id]?.length) void this.#drain(id);
     }
+  }
+
+  // ---- mode: a nook server behind the page (real models) or the local mock demo ----------
+  /** set when a nook server answers; every action then goes through it */
+  remote = $state<RemoteBridge | null>(null);
+  async bootRemote(s: Session) {
+    const r = new RemoteBridge(this, s);
+    this.remote = r;
+    this.threads = [];
+    this.queues = {};
+    this.gens = {};
+    this.drafts = {};
+    this.pendings = {};
+    await r.boot();
+  }
+  bootMock() {
+    // queues restored from a previous session resume on their own (nothing is running after a reload)
+    for (const id of Object.keys(this.queues)) if (this.queues[id]?.length) void this.#drain(id);
   }
   resetData() { try { localStorage.removeItem(DATA_KEY); localStorage.removeItem('nook.agents.v1'); localStorage.removeItem('nook.artifacts.v1'); } catch { /* */ } location.reload(); }
 
@@ -132,16 +150,19 @@ class Chat {
     const t = this.thread(id);
     if (!t) return;
     this.activeId = id; t.unread = 0; this.replyTo = null;
+    this.remote?.select(id);
   }
   newChat() {
+    if (this.remote) return this.remote.newChat();
     const blank = this.threads.find((t) => t.kind === 'chat' && t.messages.length === 0);
     if (blank) { this.select(blank.id); return; }
     const t: Thread = { id: uid('c'), kind: 'chat', title: 'New chat', members: [], messages: [], pinned: false, updatedAt: Date.now(), unread: 0 };
     this.threads.unshift(t);
     this.select(t.id);
   }
-  togglePin(id: string) { const t = this.thread(id); if (t) t.pinned = !t.pinned; }
+  togglePin(id: string) { if (this.remote) return this.remote.togglePin(id); const t = this.thread(id); if (t) t.pinned = !t.pinned; }
   removeThread(id: string) {
+    if (this.remote) return this.remote.removeThread(id);
     const i = this.threads.findIndex((t) => t.id === id);
     if (i < 0) return;
     this.#cancel(id);
@@ -171,6 +192,7 @@ class Chat {
   // ---- sending ------------------------------------------------------------
   /** The send button never refuses: it sends, steers, or queues — always into the active thread. */
   send(text: string, mode: SendMode = 'steer', over?: Over) {
+    if (this.remote) return this.remote.send(text, mode, over);
     const t = text.trim();
     const atts = [...this.pending];
     if (!t && !atts.length) return false;
@@ -197,6 +219,7 @@ class Chat {
     return true;
   }
   unqueue(id: string) {
+    if (this.remote) return this.remote.unqueue(id);
     const list = this.queues[this.activeId] ?? [];
     const q = list.find((x) => x.id === id);
     this.queues[this.activeId] = list.filter((x) => x.id !== id);
@@ -207,6 +230,7 @@ class Chat {
     if (q) { this.setDraft(q.text); this.pending = q.attachments; }
   }
   sendQueuedNow(id: string) {
+    if (this.remote) return this.remote.sendQueuedNow(id);
     const th = this.active;
     const q = this.unqueue(id);
     if (!q) return;
@@ -258,6 +282,7 @@ class Chat {
   }
 
   stop() {
+    if (this.remote) return this.remote.stop();
     const id = this.activeId;
     if (!this.gens[id]) return;
     this.#cancel(id);
@@ -268,6 +293,7 @@ class Chat {
   #compactTok: Record<string, number> = {};
   #endCompact(id: string) { delete this.#compactTok[id]; delete this.compactingIds[id]; }
   async compact() {
+    if (this.remote) return this.remote.notYet('Compaction');
     const th = this.active;
     if (this.compactingIds[th.id]) return;
     const tok = Math.random();
@@ -283,6 +309,7 @@ class Chat {
 
   /** empty a thread: stops its reply and compaction and drops its queue (undoable) */
   clear(threadId = this.activeId) {
+    if (this.remote) return this.remote.notYet('Clearing a chat');
     const th = this.thread(threadId);
     if (!th) return;
     this.#cancel(threadId);
@@ -294,6 +321,7 @@ class Chat {
   }
 
   async #drain(threadId: string) {
+    if (this.remote) return;
     await sleep(350);
     const list = this.queues[threadId];
     if (this.gens[threadId] || this.compactingIds[threadId] || !list?.length || !this.thread(threadId)) return;
@@ -305,6 +333,7 @@ class Chat {
 
   // ---- message actions ----------------------------------------------------
   regenerate(id: string) {
+    if (this.remote) return this.remote.regenerate(id);
     const th = this.active;
     const i = th.messages.findIndex((m) => m.id === id);
     if (i < 0) return;
@@ -315,6 +344,7 @@ class Chat {
     void this.#respond(th, prev?.text ?? '', { only: th.kind === 'group' ? author : undefined });
   }
   remove(id: string) {
+    if (this.remote) return this.remote.remove(id);
     const th = this.active;
     const wasRunning = this.gens[th.id]?.msgId === id;
     if (wasRunning) this.#cancel(th.id);
@@ -326,6 +356,7 @@ class Chat {
     toast('Message deleted', { label: 'Undo', run: () => th.messages.splice(Math.min(i, th.messages.length), 0, gone) });
   }
   react(id: string, emoji: string) {
+    if (this.remote) return this.remote.react(id, emoji);
     const m = this.active.messages.find((x) => x.id === id);
     if (!m) return;
     const r = m.reactions ?? [];
@@ -333,6 +364,7 @@ class Chat {
   }
   /** returns false when the message no longer exists in the active thread */
   editMessage(id: string, text: string) {
+    if (this.remote) return this.remote.editMessage(id, text);
     const th = this.active;
     const i = th.messages.findIndex((m) => m.id === id);
     if (i < 0 || !text.trim()) return false;
@@ -344,6 +376,7 @@ class Chat {
     return true;
   }
   branch(id: string) {
+    if (this.remote) return this.remote.notYet('Branching');
     const th = this.active;
     const i = th.messages.findIndex((m) => m.id === id);
     const copy: Thread = { ...structuredClone($state.snapshot(th)), id: uid('c'), title: `${th.title} (branch)`, pinned: false, updatedAt: Date.now(), unread: 0 };
