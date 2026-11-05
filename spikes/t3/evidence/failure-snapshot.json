@@ -1,0 +1,552 @@
+{
+  "status": 200,
+  "data": {
+    "snapshotSequence": 28877,
+    "projection": {
+      "thread": {
+        "createdBy": "agent",
+        "creationSource": "mcp",
+        "id": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+        "projectId": "1d11abd0-c753-498d-ba85-532408b1ba18",
+        "title": "nook-step0-deliberate-failure",
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+          "instanceId": "claudeAgent",
+          "model": "nook-intentionally-nonexistent-model"
+        },
+        "runtimeMode": "approval-required",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "pullRequests": [],
+        "activeProviderThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-11-05T20:13:41.759Z",
+        "updatedAt": "2026-11-05T20:13:43.021Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "snoozedUntil": null,
+        "snoozedAt": null,
+        "lastVisitedAt": "2026-11-05T20:13:41.764Z",
+        "deletedAt": null
+      },
+      "runs": [
+        {
+          "id": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+          "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "ordinal": 1,
+          "providerInstanceId": "claudeAgent",
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "nook-intentionally-nonexistent-model"
+          },
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "userMessageId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "rootNodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "activeAttemptId": "run-attempt:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:attempt:1",
+          "status": "failed",
+          "queuePosition": null,
+          "requestedAt": "2026-11-05T20:13:41.765Z",
+          "startedAt": "2026-11-05T20:13:41.808Z",
+          "completedAt": "2026-11-05T20:13:43.021Z",
+          "checkpointId": null,
+          "contextHandoffId": null,
+          "workspacePreparation": {
+            "type": "root"
+          }
+        }
+      ],
+      "attempts": [
+        {
+          "id": "run-attempt:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:attempt:1",
+          "nativeThreadId": "ff198cac-c5bf-4feb-808f-ed58f12c9567",
+          "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+          "attemptOrdinal": 1,
+          "rootNodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "providerInstanceId": "claudeAgent",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "providerTurnId": null,
+          "reason": "initial",
+          "status": "failed",
+          "startedAt": "2026-11-05T20:13:41.808Z",
+          "completedAt": "2026-11-05T20:13:43.021Z"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+          "parentNodeId": null,
+          "rootNodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "kind": "root_turn",
+          "status": "failed",
+          "countsForRun": true,
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "providerTurnId": null,
+          "nativeItemRef": null,
+          "runtimeRequestId": null,
+          "checkpointScopeId": "checkpoint-scope:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:name:root",
+          "startedAt": "2026-11-05T20:13:41.808Z",
+          "completedAt": "2026-11-05T20:13:43.021Z"
+        },
+        {
+          "id": "node:provider:claudeAgent:native-item:da2dfec7-dc48-4822-ae18-e61b076afcf3",
+          "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+          "parentNodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "rootNodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "kind": "assistant_message",
+          "status": "completed",
+          "countsForRun": false,
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%253Aordinal%253A1%3Aattempt%3A1",
+          "nativeItemRef": {
+            "driver": "claudeAgent",
+            "nativeId": "da2dfec7-dc48-4822-ae18-e61b076afcf3",
+            "strength": "strong"
+          },
+          "runtimeRequestId": null,
+          "checkpointScopeId": null,
+          "startedAt": "2026-11-05T20:13:42.987Z",
+          "completedAt": "2026-11-05T20:13:42.987Z"
+        }
+      ],
+      "subagents": [],
+      "providerSessions": [
+        {
+          "id": "provider-session:provider-instance:claudeAgent:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:9866bdfb-aa4c-4fce-9fd6-797f1cf95e81",
+          "driver": "claudeAgent",
+          "providerInstanceId": "claudeAgent",
+          "status": "ready",
+          "cwd": "/tmp/nook-t3-spike-target",
+          "model": "nook-intentionally-nonexistent-model",
+          "capabilities": {
+            "sessions": {
+              "supportsMultipleProviderThreadsPerSession": false,
+              "supportsModelSwitchInSession": true,
+              "supportsProviderSwitchingViaHandoff": true,
+              "supportsRuntimeModeSwitchInSession": false,
+              "pendingRequestsSurviveRestart": false
+            },
+            "threads": {
+              "canCreateEmptyThread": true,
+              "canReadThreadSnapshot": false,
+              "canRollbackThread": true,
+              "canForkThread": true,
+              "canForkFromTurn": true,
+              "canForkFromSubagentThread": false,
+              "exposesNativeThreadId": true
+            },
+            "turns": {
+              "exposesNativeTurnId": false,
+              "emitsTurnStarted": true,
+              "emitsTurnCompleted": true,
+              "supportsInterrupt": true,
+              "supportsActiveSteering": true,
+              "activeSteeringInterruptsTools": true,
+              "supportsSteeringByInterruptRestart": false,
+              "supportsQueuedMessages": true,
+              "terminalStatusQuality": "strong"
+            },
+            "streaming": {
+              "streamsAssistantText": true,
+              "streamsReasoning": true,
+              "streamsToolOutput": false,
+              "streamsPlanText": false,
+              "emitsMessageCompleted": true
+            },
+            "tools": {
+              "exposesToolItemIds": true,
+              "emitsToolStarted": true,
+              "emitsToolCompleted": true,
+              "emitsToolOutput": true,
+              "supportsMcpTools": true,
+              "supportsDynamicToolCallbacks": true
+            },
+            "approvals": {
+              "supportsCommandApproval": true,
+              "supportsFileReadApproval": true,
+              "supportsFileChangeApproval": true,
+              "supportsApplyPatchApproval": false,
+              "approvalsHaveNativeRequestIds": true,
+              "approvalCallbacksAreLiveOnly": true,
+              "approvalsCanOriginateFromSubagents": false
+            },
+            "planning": {
+              "emitsPlanUpdated": true,
+              "emitsTodoList": true,
+              "emitsProposedPlan": true,
+              "supportsStructuredQuestions": true,
+              "planDeltasHaveItemIds": false
+            },
+            "subagents": {
+              "supportsSubagents": true,
+              "exposesSubagentThreadIds": false,
+              "emitsSubagentLifecycle": true,
+              "canWaitForSubagents": false,
+              "canCloseSubagents": false,
+              "canForkSubagentThread": false
+            },
+            "context": {
+              "acceptsSystemContext": true,
+              "acceptsDeveloperContext": true,
+              "acceptsSyntheticUserContext": true,
+              "canGenerateSummaries": true,
+              "canConsumeHandoffSummaries": true,
+              "supportsDeltaHandoff": true,
+              "supportsFullThreadHandoff": true,
+              "maxRecommendedHandoffChars": null
+            },
+            "checkpointing": {
+              "appCanCheckpointFilesystem": true,
+              "supportsNestedCheckpointScopes": true,
+              "providerCanRollbackConversation": true,
+              "providerRollbackReturnsSnapshot": true,
+              "providerCanReadConversationSnapshot": false
+            },
+            "identity": {
+              "nativeThreadIds": "strong",
+              "nativeTurnIds": "weak",
+              "nativeItemIds": "strong",
+              "nativeRequestIds": "strong"
+            },
+            "runtimePolicy": {
+              "enforcement": "native"
+            }
+          },
+          "createdAt": "2026-11-05T20:13:41.804Z",
+          "updatedAt": "2026-11-05T20:13:41.804Z",
+          "lastError": null
+        }
+      ],
+      "providerThreads": [
+        {
+          "id": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "driver": "claudeAgent",
+          "providerInstanceId": "claudeAgent",
+          "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:9866bdfb-aa4c-4fce-9fd6-797f1cf95e81",
+          "appThreadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "ownerNodeId": null,
+          "nativeThreadRef": {
+            "driver": "claudeAgent",
+            "nativeId": "ff198cac-c5bf-4feb-808f-ed58f12c9567",
+            "strength": "strong"
+          },
+          "nativeConversationHeadRef": null,
+          "status": "idle",
+          "firstRunOrdinal": 1,
+          "lastRunOrdinal": 1,
+          "handoffIds": [],
+          "forkedFrom": null,
+          "pendingBackgroundTasks": [],
+          "contextUsage": null,
+          "nativeMetadata": {
+            "claudeAttachmentBudget": {
+              "bytesUsed": 41,
+              "pagesUsed": 0
+            }
+          },
+          "goal": null,
+          "createdAt": "2026-11-05T20:13:41.765Z",
+          "updatedAt": "2026-11-05T20:13:43.021Z"
+        }
+      ],
+      "providerTurns": [
+        {
+          "id": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%253Aordinal%253A1%3Aattempt%3A1",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "runAttemptId": "run-attempt:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:attempt:1",
+          "nativeTurnRef": {
+            "driver": "claudeAgent",
+            "nativeId": "da2dfec7-dc48-4822-ae18-e61b076afcf3",
+            "strength": "weak"
+          },
+          "ordinal": 1,
+          "status": "failed",
+          "startedAt": "2026-11-05T20:13:41.931Z",
+          "completedAt": "2026-11-05T20:13:42.991Z",
+          "turnTokenUsage": {
+            "usageScope": "main_agent",
+            "cachedInputTokens": 0,
+            "cacheCreationTokens": 0,
+            "reasoningTokens": 0,
+            "hasSubagents": false,
+            "usageStatus": "partial",
+            "inputTokens": 0,
+            "outputTokens": 0
+          }
+        }
+      ],
+      "runtimeRequests": [],
+      "messages": [
+        {
+          "createdBy": "agent",
+          "creationSource": "mcp",
+          "id": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+          "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "role": "user",
+          "text": "Reply OK. Do not use tools or delegate.",
+          "attachments": [],
+          "streaming": false,
+          "createdAt": "2026-11-05T20:13:41.765Z",
+          "updatedAt": "2026-11-05T20:13:41.765Z"
+        },
+        {
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "id": "message:provider:claudeAgent:native-item:da2dfec7-dc48-4822-ae18-e61b076afcf3",
+          "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+          "nodeId": "node:provider:claudeAgent:native-item:da2dfec7-dc48-4822-ae18-e61b076afcf3",
+          "role": "assistant",
+          "text": "There's an issue with the selected model (nook-intentionally-nonexistent-model). It may not exist or you may not have access to it.",
+          "attachments": [],
+          "streaming": false,
+          "createdAt": "2026-11-05T20:13:42.987Z",
+          "updatedAt": "2026-11-05T20:13:42.987Z"
+        }
+      ],
+      "plans": [],
+      "turnItems": [
+        {
+          "id": "turn-item:message:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+          "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "providerTurnId": null,
+          "nativeItemRef": null,
+          "parentItemId": null,
+          "ordinal": 1000001,
+          "status": "completed",
+          "title": null,
+          "startedAt": "2026-11-05T20:13:41.765Z",
+          "completedAt": "2026-11-05T20:13:41.765Z",
+          "updatedAt": "2026-11-05T20:13:41.765Z",
+          "createdBy": "agent",
+          "creationSource": "mcp",
+          "type": "user_message",
+          "messageId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "inputIntent": "turn_start",
+          "text": "Reply OK. Do not use tools or delegate.",
+          "attachments": []
+        },
+        {
+          "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+          "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "providerTurnId": null,
+          "nativeItemRef": null,
+          "parentItemId": null,
+          "ordinal": 1000002,
+          "status": "completed",
+          "title": "Workspace ready",
+          "startedAt": "2026-11-05T20:13:41.765Z",
+          "completedAt": "2026-11-05T20:13:41.781Z",
+          "updatedAt": "2026-11-05T20:13:41.781Z",
+          "type": "command_execution",
+          "input": "Preparing workspace",
+          "outputOmitted": true,
+          "exitCode": 0
+        },
+        {
+          "id": "turn-item:provider:claudeAgent:native-item:da2dfec7-dc48-4822-ae18-e61b076afcf3",
+          "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+          "nodeId": "node:provider:claudeAgent:native-item:da2dfec7-dc48-4822-ae18-e61b076afcf3",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%253Aordinal%253A1%3Aattempt%3A1",
+          "nativeItemRef": {
+            "driver": "claudeAgent",
+            "nativeId": "da2dfec7-dc48-4822-ae18-e61b076afcf3",
+            "strength": "strong"
+          },
+          "parentItemId": null,
+          "ordinal": 1000003,
+          "status": "completed",
+          "title": null,
+          "startedAt": "2026-11-05T20:13:42.987Z",
+          "completedAt": "2026-11-05T20:13:42.987Z",
+          "updatedAt": "2026-11-05T20:13:42.987Z",
+          "type": "assistant_message",
+          "messageId": "message:provider:claudeAgent:native-item:da2dfec7-dc48-4822-ae18-e61b076afcf3",
+          "text": "There's an issue with the selected model (nook-intentionally-nonexistent-model). It may not exist or you may not have access to it.",
+          "streaming": false
+        },
+        {
+          "id": "turn-item:provider:claudeAgent:native-item:terminal-failure%3Aprovider-turn%3Aprovider%3AclaudeAgent%3Anative-turn%3Aturn%253Arun-attempt%253Arun%253Arun%25253Athread%25253Amcp%2525253Alaunch%2525253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%25253Aordinal%25253A1%253Aattempt%253A1",
+          "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+          "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%253Aordinal%253A1%3Aattempt%3A1",
+          "nativeItemRef": null,
+          "parentItemId": null,
+          "ordinal": 1000004,
+          "status": "failed",
+          "title": "Provider error",
+          "startedAt": "2026-11-05T20:13:42.997Z",
+          "completedAt": "2026-11-05T20:13:42.997Z",
+          "updatedAt": "2026-11-05T20:13:42.997Z",
+          "type": "error",
+          "failure": {
+            "class": "provider_error",
+            "message": "Claude gave up after repeated API errors.",
+            "code": "api_error_404",
+            "retryable": null
+          }
+        }
+      ],
+      "checkpointScopes": [
+        {
+          "id": "checkpoint-scope:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:name:root",
+          "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+          "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+          "parentScopeId": null,
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "kind": "root_run",
+          "ordinalWithinParent": 0,
+          "advancesAppRunCount": true,
+          "cwd": "/tmp/nook-t3-spike-target",
+          "createdAt": "2026-11-05T20:13:41.781Z"
+        }
+      ],
+      "checkpoints": [],
+      "contextHandoffs": [],
+      "contextTransfers": [],
+      "visibleTurnItems": [
+        {
+          "position": 0,
+          "visibility": "local",
+          "sourceThreadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "sourceItemId": "turn-item:message:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "item": {
+            "id": "turn-item:message:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+            "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+            "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+            "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+            "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+            "providerTurnId": null,
+            "nativeItemRef": null,
+            "parentItemId": null,
+            "ordinal": 1000001,
+            "status": "completed",
+            "title": null,
+            "startedAt": "2026-11-05T20:13:41.765Z",
+            "completedAt": "2026-11-05T20:13:41.765Z",
+            "updatedAt": "2026-11-05T20:13:41.765Z",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "type": "user_message",
+            "messageId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+            "inputIntent": "turn_start",
+            "text": "Reply OK. Do not use tools or delegate.",
+            "attachments": []
+          }
+        },
+        {
+          "position": 1,
+          "visibility": "local",
+          "sourceThreadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "sourceItemId": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+          "item": {
+            "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+            "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+            "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+            "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+            "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+            "providerTurnId": null,
+            "nativeItemRef": null,
+            "parentItemId": null,
+            "ordinal": 1000002,
+            "status": "completed",
+            "title": "Workspace ready",
+            "startedAt": "2026-11-05T20:13:41.765Z",
+            "completedAt": "2026-11-05T20:13:41.781Z",
+            "updatedAt": "2026-11-05T20:13:41.781Z",
+            "type": "command_execution",
+            "input": "Preparing workspace",
+            "outputOmitted": true,
+            "exitCode": 0
+          }
+        },
+        {
+          "position": 2,
+          "visibility": "local",
+          "sourceThreadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "sourceItemId": "turn-item:provider:claudeAgent:native-item:da2dfec7-dc48-4822-ae18-e61b076afcf3",
+          "item": {
+            "id": "turn-item:provider:claudeAgent:native-item:da2dfec7-dc48-4822-ae18-e61b076afcf3",
+            "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+            "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+            "nodeId": "node:provider:claudeAgent:native-item:da2dfec7-dc48-4822-ae18-e61b076afcf3",
+            "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+            "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%253Aordinal%253A1%3Aattempt%3A1",
+            "nativeItemRef": {
+              "driver": "claudeAgent",
+              "nativeId": "da2dfec7-dc48-4822-ae18-e61b076afcf3",
+              "strength": "strong"
+            },
+            "parentItemId": null,
+            "ordinal": 1000003,
+            "status": "completed",
+            "title": null,
+            "startedAt": "2026-11-05T20:13:42.987Z",
+            "completedAt": "2026-11-05T20:13:42.987Z",
+            "updatedAt": "2026-11-05T20:13:42.987Z",
+            "type": "assistant_message",
+            "messageId": "message:provider:claudeAgent:native-item:da2dfec7-dc48-4822-ae18-e61b076afcf3",
+            "text": "There's an issue with the selected model (nook-intentionally-nonexistent-model). It may not exist or you may not have access to it.",
+            "streaming": false
+          }
+        },
+        {
+          "position": 3,
+          "visibility": "local",
+          "sourceThreadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+          "sourceItemId": "turn-item:provider:claudeAgent:native-item:terminal-failure%3Aprovider-turn%3Aprovider%3AclaudeAgent%3Anative-turn%3Aturn%253Arun-attempt%253Arun%253Arun%25253Athread%25253Amcp%2525253Alaunch%2525253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%25253Aordinal%25253A1%253Aattempt%253A1",
+          "item": {
+            "id": "turn-item:provider:claudeAgent:native-item:terminal-failure%3Aprovider-turn%3Aprovider%3AclaudeAgent%3Anative-turn%3Aturn%253Arun-attempt%253Arun%253Arun%25253Athread%25253Amcp%2525253Alaunch%2525253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%25253Aordinal%25253A1%253Aattempt%253A1",
+            "threadId": "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681",
+            "runId": "run:thread:mcp%3Alaunch%3Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681:ordinal:1",
+            "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1:root",
+            "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%3Aordinal%3A1",
+            "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253Aa011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681%253Aordinal%253A1%3Aattempt%3A1",
+            "nativeItemRef": null,
+            "parentItemId": null,
+            "ordinal": 1000004,
+            "status": "failed",
+            "title": "Provider error",
+            "startedAt": "2026-11-05T20:13:42.997Z",
+            "completedAt": "2026-11-05T20:13:42.997Z",
+            "updatedAt": "2026-11-05T20:13:42.997Z",
+            "type": "error",
+            "failure": {
+              "class": "provider_error",
+              "message": "Claude gave up after repeated API errors.",
+              "code": "api_error_404",
+              "retryable": null
+            }
+          }
+        }
+      ],
+      "updatedAt": "2026-11-05T20:13:43.021Z"
+    },
+    "historyCursor": null,
+    "hasMoreHistory": false,
+    "latestLocalTurnOrdinal": 1000004
+  }
+}

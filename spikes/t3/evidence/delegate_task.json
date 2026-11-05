@@ -1,0 +1,18 @@
+{
+  "request": {
+    "name": "delegate_task",
+    "arguments": {
+      "task": "Reply OK only; connector test, no tools.",
+      "clientRequestId": "nook-step0-parentless-delegate"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_credential_required\",\"message\":\"This tool acts as the calling T3 thread, so it needs an agent running inside T3 Code. This MCP client signed in from outside a thread.\"}"
+      }
+    ],
+    "isError": true
+  }
+}

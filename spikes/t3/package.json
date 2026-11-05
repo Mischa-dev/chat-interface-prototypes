@@ -1,0 +1,14 @@
+{
+  "name": "nook-t3-connector-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "probe": "tsx probe.ts",
+    "verify": "tsx verify-evidence.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "tsx": "4.23.15",
+    "ws": "8.22.1"
+  }
+}

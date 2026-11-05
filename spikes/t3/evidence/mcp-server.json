@@ -1,0 +1,14 @@
+{
+  "version": {
+    "name": "T3 Code",
+    "version": "0.1.6"
+  },
+  "capabilities": {
+    "logging": {},
+    "completions": {},
+    "tools": {
+      "listChanged": true
+    }
+  },
+  "sessionId": "0376f1f6-aefd-4cde-955f-2c576c366958"
+}

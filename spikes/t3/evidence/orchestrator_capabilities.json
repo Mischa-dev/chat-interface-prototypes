@@ -1,0 +1,240 @@
+{
+  "request": {
+    "name": "orchestrator_capabilities",
+    "arguments": {
+      "search": "mini"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"parentThreadId\":null,\"inheritedProviderInstanceId\":null,\"inheritedModel\":null,\"inheritedOptions\":[],\"runtimeMode\":\"approval-required\",\"interactionMode\":\"default\",\"providers\":[{\"providerInstanceId\":\"codex\",\"driverKind\":\"codex\",\"displayName\":\"Codex\",\"models\":[],\"canRunChildTask\":true,\"canRunCrossProviderChildTask\":true,\"constraints\":[]},{\"providerInstanceId\":\"claudeAgent\",\"driverKind\":\"claudeAgent\",\"displayName\":\"Claude\",\"models\":[],\"canRunChildTask\":true,\"canRunCrossProviderChildTask\":true,\"constraints\":[]},{\"providerInstanceId\":\"cursor\",\"driverKind\":\"cursor\",\"displayName\":\"Cursor\",\"models\":[{\"id\":\"gemini-4-argon\",\"label\":\"Gemini 4 Argon\",\"options\":[{\"id\":\"reasoning_effort\",\"values\":[\"low\",\"medium\",\"high\"],\"default\":\"medium\"}]},{\"id\":\"gemini-3.8-flash\",\"label\":\"Gemini 3.8 Flash\",\"options\":[{\"id\":\"reasoning_effort\",\"values\":[\"low\",\"medium\",\"high\"],\"default\":\"high\"}]},{\"id\":\"gemini-3.7-flash\",\"label\":\"Gemini 3.7 Flash\",\"options\":[{\"id\":\"effort\",\"values\":[\"low\",\"medium\",\"high\"],\"default\":\"high\"}]},{\"id\":\"gemini-3.6-flash\",\"label\":\"Gemini 3.6 Flash\",\"options\":[{\"id\":\"effort\",\"values\":[\"minimal\",\"low\",\"medium\",\"high\"],\"default\":\"high\"}]},{\"id\":\"gemini-3.1-pro\",\"label\":\"Gemini 3.1 Pro\"},{\"id\":\"gpt-5.4-mini\",\"label\":\"GPT-5.4 Mini\",\"options\":[{\"id\":\"reasoning\",\"values\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\"],\"default\":\"medium\"}]},{\"id\":\"gemini-3-flash\",\"label\":\"Gemini 3 Flash\"},{\"id\":\"gemini-3.5-flash\",\"label\":\"Gemini 3.5 Flash\"}],\"omittedModels\":2,\"canRunChildTask\":true,\"canRunCrossProviderChildTask\":true,\"constraints\":[]},{\"providerInstanceId\":\"grok\",\"driverKind\":\"grok\",\"displayName\":\"Grok\",\"models\":[],\"runtimeModes\":[\"approval-required\",\"auto\",\"full-access\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"Provider instance is disabled.\"]},{\"providerInstanceId\":\"opencode\",\"driverKind\":\"opencode\",\"displayName\":\"OpenCode\",\"models\":[],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"Provider instance is disabled.\"]},{\"providerInstanceId\":\"antigravity\",\"driverKind\":\"antigravity\",\"displayName\":\"Antigravity\",\"models\":[],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"Provider instance is disabled.\"]},{\"providerInstanceId\":\"fx\",\"driverKind\":\"fx\",\"displayName\":\"fx\",\"models\":[],\"runtimeModes\":[\"approval-required\",\"auto\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"Provider instance is disabled.\"]},{\"providerInstanceId\":\"muse\",\"driverKind\":\"muse\",\"displayName\":\"Muse Code\",\"models\":[],\"runtimeModes\":[\"approval-required\",\"full-access\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"Provider instance is disabled.\"]},{\"providerInstanceId\":\"pi\",\"driverKind\":\"pi\",\"displayName\":\"Pi\",\"models\":[],\"runtimeModes\":[\"approval-required\",\"auto-accept-edits\",\"full-access\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"Provider instance is disabled.\"]}],\"features\":{\"appOwnedSubagents\":true,\"asyncPolling\":true,\"cancellation\":true,\"batchThreadCreation\":true,\"threadManagement\":true,\"incrementalThreadRead\":true,\"scheduledTasks\":true,\"maxBatchThreads\":20}}"
+      }
+    ],
+    "structuredContent": {
+      "parentThreadId": null,
+      "inheritedProviderInstanceId": null,
+      "inheritedModel": null,
+      "inheritedOptions": [],
+      "runtimeMode": "approval-required",
+      "interactionMode": "default",
+      "providers": [
+        {
+          "providerInstanceId": "codex",
+          "driverKind": "codex",
+          "displayName": "Codex",
+          "models": [],
+          "canRunChildTask": true,
+          "canRunCrossProviderChildTask": true,
+          "constraints": []
+        },
+        {
+          "providerInstanceId": "claudeAgent",
+          "driverKind": "claudeAgent",
+          "displayName": "Claude",
+          "models": [],
+          "canRunChildTask": true,
+          "canRunCrossProviderChildTask": true,
+          "constraints": []
+        },
+        {
+          "providerInstanceId": "cursor",
+          "driverKind": "cursor",
+          "displayName": "Cursor",
+          "models": [
+            {
+              "id": "gemini-4-argon",
+              "label": "Gemini 4 Argon",
+              "options": [
+                {
+                  "id": "reasoning_effort",
+                  "values": [
+                    "low",
+                    "medium",
+                    "high"
+                  ],
+                  "default": "medium"
+                }
+              ]
+            },
+            {
+              "id": "gemini-3.8-flash",
+              "label": "Gemini 3.8 Flash",
+              "options": [
+                {
+                  "id": "reasoning_effort",
+                  "values": [
+                    "low",
+                    "medium",
+                    "high"
+                  ],
+                  "default": "high"
+                }
+              ]
+            },
+            {
+              "id": "gemini-3.7-flash",
+              "label": "Gemini 3.7 Flash",
+              "options": [
+                {
+                  "id": "effort",
+                  "values": [
+                    "low",
+                    "medium",
+                    "high"
+                  ],
+                  "default": "high"
+                }
+              ]
+            },
+            {
+              "id": "gemini-3.6-flash",
+              "label": "Gemini 3.6 Flash",
+              "options": [
+                {
+                  "id": "effort",
+                  "values": [
+                    "minimal",
+                    "low",
+                    "medium",
+                    "high"
+                  ],
+                  "default": "high"
+                }
+              ]
+            },
+            {
+              "id": "gemini-3.1-pro",
+              "label": "Gemini 3.1 Pro"
+            },
+            {
+              "id": "gpt-5.4-mini",
+              "label": "GPT-5.4 Mini",
+              "options": [
+                {
+                  "id": "reasoning",
+                  "values": [
+                    "none",
+                    "low",
+                    "medium",
+                    "high",
+                    "xhigh"
+                  ],
+                  "default": "medium"
+                }
+              ]
+            },
+            {
+              "id": "gemini-3-flash",
+              "label": "Gemini 3 Flash"
+            },
+            {
+              "id": "gemini-3.5-flash",
+              "label": "Gemini 3.5 Flash"
+            }
+          ],
+          "omittedModels": 2,
+          "canRunChildTask": true,
+          "canRunCrossProviderChildTask": true,
+          "constraints": []
+        },
+        {
+          "providerInstanceId": "grok",
+          "driverKind": "grok",
+          "displayName": "Grok",
+          "models": [],
+          "runtimeModes": [
+            "approval-required",
+            "auto",
+            "full-access"
+          ],
+          "canRunChildTask": false,
+          "canRunCrossProviderChildTask": false,
+          "constraints": [
+            "Provider instance is disabled."
+          ]
+        },
+        {
+          "providerInstanceId": "opencode",
+          "driverKind": "opencode",
+          "displayName": "OpenCode",
+          "models": [],
+          "canRunChildTask": false,
+          "canRunCrossProviderChildTask": false,
+          "constraints": [
+            "Provider instance is disabled."
+          ]
+        },
+        {
+          "providerInstanceId": "antigravity",
+          "driverKind": "antigravity",
+          "displayName": "Antigravity",
+          "models": [],
+          "canRunChildTask": false,
+          "canRunCrossProviderChildTask": false,
+          "constraints": [
+            "Provider instance is disabled."
+          ]
+        },
+        {
+          "providerInstanceId": "fx",
+          "driverKind": "fx",
+          "displayName": "fx",
+          "models": [],
+          "runtimeModes": [
+            "approval-required",
+            "auto"
+          ],
+          "canRunChildTask": false,
+          "canRunCrossProviderChildTask": false,
+          "constraints": [
+            "Provider instance is disabled."
+          ]
+        },
+        {
+          "providerInstanceId": "muse",
+          "driverKind": "muse",
+          "displayName": "Muse Code",
+          "models": [],
+          "runtimeModes": [
+            "approval-required",
+            "full-access"
+          ],
+          "canRunChildTask": false,
+          "canRunCrossProviderChildTask": false,
+          "constraints": [
+            "Provider instance is disabled."
+          ]
+        },
+        {
+          "providerInstanceId": "pi",
+          "driverKind": "pi",
+          "displayName": "Pi",
+          "models": [],
+          "runtimeModes": [
+            "approval-required",
+            "auto-accept-edits",
+            "full-access"
+          ],
+          "canRunChildTask": false,
+          "canRunCrossProviderChildTask": false,
+          "constraints": [
+            "Provider instance is disabled."
+          ]
+        }
+      ],
+      "features": {
+        "appOwnedSubagents": true,
+        "asyncPolling": true,
+        "cancellation": true,
+        "batchThreadCreation": true,
+        "threadManagement": true,
+        "incrementalThreadRead": true,
+        "scheduledTasks": true,
+        "maxBatchThreads": 20
+      }
+    },
+    "isError": false
+  }
+}

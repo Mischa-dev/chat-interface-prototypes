@@ -1,0 +1,590 @@
+{
+  "status": 200,
+  "data": {
+    "snapshotSequence": 28731,
+    "projection": {
+      "thread": {
+        "createdBy": "agent",
+        "creationSource": "mcp",
+        "id": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+        "projectId": "1d11abd0-c753-498d-ba85-532408b1ba18",
+        "title": "nook-step0-approval",
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+          "instanceId": "claudeAgent",
+          "model": "claude-haiku-5-5",
+          "options": [
+            {
+              "id": "effort",
+              "value": "low"
+            }
+          ]
+        },
+        "runtimeMode": "approval-required",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "pullRequests": [],
+        "activeProviderThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-11-05T20:13:27.515Z",
+        "updatedAt": "2026-11-05T20:13:29.467Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "snoozedUntil": null,
+        "snoozedAt": null,
+        "lastVisitedAt": "2026-11-05T20:13:27.525Z",
+        "deletedAt": null
+      },
+      "runs": [
+        {
+          "id": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+          "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "ordinal": 1,
+          "providerInstanceId": "claudeAgent",
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-haiku-5-5",
+            "options": [
+              {
+                "id": "effort",
+                "value": "low"
+              }
+            ]
+          },
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "userMessageId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "rootNodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "activeAttemptId": "run-attempt:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:attempt:1",
+          "status": "running",
+          "queuePosition": null,
+          "requestedAt": "2026-11-05T20:13:27.526Z",
+          "startedAt": "2026-11-05T20:13:27.561Z",
+          "completedAt": null,
+          "checkpointId": null,
+          "contextHandoffId": null,
+          "workspacePreparation": {
+            "type": "root"
+          }
+        }
+      ],
+      "attempts": [
+        {
+          "id": "run-attempt:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:attempt:1",
+          "nativeThreadId": "4c5551ef-63ca-4fdf-98d8-7c74dde19a81",
+          "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+          "attemptOrdinal": 1,
+          "rootNodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "providerInstanceId": "claudeAgent",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "providerTurnId": null,
+          "reason": "initial",
+          "status": "running",
+          "startedAt": "2026-11-05T20:13:27.561Z",
+          "completedAt": null
+        }
+      ],
+      "nodes": [
+        {
+          "id": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+          "parentNodeId": null,
+          "rootNodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "kind": "root_turn",
+          "status": "running",
+          "countsForRun": true,
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "providerTurnId": null,
+          "nativeItemRef": null,
+          "runtimeRequestId": null,
+          "checkpointScopeId": "checkpoint-scope:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:name:root",
+          "startedAt": "2026-11-05T20:13:27.561Z",
+          "completedAt": null
+        },
+        {
+          "id": "node:provider:claudeAgent:native-item:toolu_01X3a7phkpMS15RDfbZ1jSyr",
+          "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+          "parentNodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "rootNodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "kind": "tool_call",
+          "status": "running",
+          "countsForRun": false,
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%253Aordinal%253A1%3Aattempt%3A1",
+          "nativeItemRef": {
+            "driver": "claudeAgent",
+            "nativeId": "toolu_01X3a7phkpMS15RDfbZ1jSyr",
+            "strength": "strong"
+          },
+          "runtimeRequestId": null,
+          "checkpointScopeId": null,
+          "startedAt": "2026-11-05T20:13:29.445Z",
+          "completedAt": null
+        },
+        {
+          "id": "node:runtime-request:runtime-request%3Aprovider%3AclaudeAgent%3Aprovider-turn%3Aprovider-turn%253Aprovider%253AclaudeAgent%253Anative-turn%253Aturn%25253Arun-attempt%25253Arun%25253Arun%2525253Athread%2525253Amcp%252525253Alaunch%252525253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%2525253Aordinal%2525253A1%25253Aattempt%25253A1%3Anative-request%3Atoolu_01X3a7phkpMS15RDfbZ1jSyr%3A42942130-16a2-40f7-bab3-fbfce3b336bf",
+          "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+          "parentNodeId": "node:provider:claudeAgent:native-item:toolu_01X3a7phkpMS15RDfbZ1jSyr",
+          "rootNodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "kind": "approval_request",
+          "status": "waiting",
+          "countsForRun": false,
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%253Aordinal%253A1%3Aattempt%3A1",
+          "nativeItemRef": {
+            "driver": "claudeAgent",
+            "nativeId": "toolu_01X3a7phkpMS15RDfbZ1jSyr",
+            "strength": "strong"
+          },
+          "runtimeRequestId": "runtime-request:provider:claudeAgent:provider-turn:provider-turn%3Aprovider%3AclaudeAgent%3Anative-turn%3Aturn%253Arun-attempt%253Arun%253Arun%25253Athread%25253Amcp%2525253Alaunch%2525253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%25253Aordinal%25253A1%253Aattempt%253A1:native-request:toolu_01X3a7phkpMS15RDfbZ1jSyr:42942130-16a2-40f7-bab3-fbfce3b336bf",
+          "checkpointScopeId": null,
+          "startedAt": "2026-11-05T20:13:29.462Z",
+          "completedAt": null
+        }
+      ],
+      "subagents": [],
+      "providerSessions": [
+        {
+          "id": "provider-session:provider-instance:claudeAgent:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:b6594771-2661-4435-8249-a820adbcb6d2",
+          "driver": "claudeAgent",
+          "providerInstanceId": "claudeAgent",
+          "status": "ready",
+          "cwd": "/tmp/nook-t3-spike-target",
+          "model": "claude-haiku-5-5",
+          "capabilities": {
+            "sessions": {
+              "supportsMultipleProviderThreadsPerSession": false,
+              "supportsModelSwitchInSession": true,
+              "supportsProviderSwitchingViaHandoff": true,
+              "supportsRuntimeModeSwitchInSession": false,
+              "pendingRequestsSurviveRestart": false
+            },
+            "threads": {
+              "canCreateEmptyThread": true,
+              "canReadThreadSnapshot": false,
+              "canRollbackThread": true,
+              "canForkThread": true,
+              "canForkFromTurn": true,
+              "canForkFromSubagentThread": false,
+              "exposesNativeThreadId": true
+            },
+            "turns": {
+              "exposesNativeTurnId": false,
+              "emitsTurnStarted": true,
+              "emitsTurnCompleted": true,
+              "supportsInterrupt": true,
+              "supportsActiveSteering": true,
+              "activeSteeringInterruptsTools": true,
+              "supportsSteeringByInterruptRestart": false,
+              "supportsQueuedMessages": true,
+              "terminalStatusQuality": "strong"
+            },
+            "streaming": {
+              "streamsAssistantText": true,
+              "streamsReasoning": true,
+              "streamsToolOutput": false,
+              "streamsPlanText": false,
+              "emitsMessageCompleted": true
+            },
+            "tools": {
+              "exposesToolItemIds": true,
+              "emitsToolStarted": true,
+              "emitsToolCompleted": true,
+              "emitsToolOutput": true,
+              "supportsMcpTools": true,
+              "supportsDynamicToolCallbacks": true
+            },
+            "approvals": {
+              "supportsCommandApproval": true,
+              "supportsFileReadApproval": true,
+              "supportsFileChangeApproval": true,
+              "supportsApplyPatchApproval": false,
+              "approvalsHaveNativeRequestIds": true,
+              "approvalCallbacksAreLiveOnly": true,
+              "approvalsCanOriginateFromSubagents": false
+            },
+            "planning": {
+              "emitsPlanUpdated": true,
+              "emitsTodoList": true,
+              "emitsProposedPlan": true,
+              "supportsStructuredQuestions": true,
+              "planDeltasHaveItemIds": false
+            },
+            "subagents": {
+              "supportsSubagents": true,
+              "exposesSubagentThreadIds": false,
+              "emitsSubagentLifecycle": true,
+              "canWaitForSubagents": false,
+              "canCloseSubagents": false,
+              "canForkSubagentThread": false
+            },
+            "context": {
+              "acceptsSystemContext": true,
+              "acceptsDeveloperContext": true,
+              "acceptsSyntheticUserContext": true,
+              "canGenerateSummaries": true,
+              "canConsumeHandoffSummaries": true,
+              "supportsDeltaHandoff": true,
+              "supportsFullThreadHandoff": true,
+              "maxRecommendedHandoffChars": null
+            },
+            "checkpointing": {
+              "appCanCheckpointFilesystem": true,
+              "supportsNestedCheckpointScopes": true,
+              "providerCanRollbackConversation": true,
+              "providerRollbackReturnsSnapshot": true,
+              "providerCanReadConversationSnapshot": false
+            },
+            "identity": {
+              "nativeThreadIds": "strong",
+              "nativeTurnIds": "weak",
+              "nativeItemIds": "strong",
+              "nativeRequestIds": "strong"
+            },
+            "runtimePolicy": {
+              "enforcement": "native"
+            }
+          },
+          "createdAt": "2026-11-05T20:13:27.556Z",
+          "updatedAt": "2026-11-05T20:13:27.556Z",
+          "lastError": null
+        }
+      ],
+      "providerThreads": [
+        {
+          "id": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "driver": "claudeAgent",
+          "providerInstanceId": "claudeAgent",
+          "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:b6594771-2661-4435-8249-a820adbcb6d2",
+          "appThreadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "ownerNodeId": null,
+          "nativeThreadRef": {
+            "driver": "claudeAgent",
+            "nativeId": "4c5551ef-63ca-4fdf-98d8-7c74dde19a81",
+            "strength": "strong"
+          },
+          "nativeConversationHeadRef": null,
+          "status": "active",
+          "firstRunOrdinal": 1,
+          "lastRunOrdinal": 1,
+          "handoffIds": [],
+          "forkedFrom": null,
+          "pendingBackgroundTasks": [],
+          "contextUsage": null,
+          "nativeMetadata": {
+            "claudeAttachmentBudget": {
+              "bytesUsed": 235,
+              "pagesUsed": 0
+            }
+          },
+          "goal": null,
+          "createdAt": "2026-11-05T20:13:27.526Z",
+          "updatedAt": "2026-11-05T20:13:28.082Z"
+        }
+      ],
+      "providerTurns": [
+        {
+          "id": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%253Aordinal%253A1%3Aattempt%3A1",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "runAttemptId": "run-attempt:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:attempt:1",
+          "nativeTurnRef": {
+            "driver": "claudeAgent",
+            "nativeId": "turn:run-attempt:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:attempt:1",
+            "strength": "strong"
+          },
+          "ordinal": 1,
+          "status": "running",
+          "startedAt": "2026-11-05T20:13:27.704Z",
+          "completedAt": null,
+          "tokenUsage": {
+            "usedTokens": 31145,
+            "maxTokens": 1000000,
+            "inputTokens": 31049,
+            "cachedInputTokens": 17264,
+            "outputTokens": 96,
+            "reasoningOutputTokens": 0,
+            "promptCacheTtlMs": 3600000,
+            "promptCacheExpiresAt": "2026-11-05T21:13:29.067Z",
+            "updatedAt": "2026-11-05T20:13:29.463Z"
+          }
+        }
+      ],
+      "runtimeRequests": [
+        {
+          "id": "runtime-request:provider:claudeAgent:provider-turn:provider-turn%3Aprovider%3AclaudeAgent%3Anative-turn%3Aturn%253Arun-attempt%253Arun%253Arun%25253Athread%25253Amcp%2525253Alaunch%2525253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%25253Aordinal%25253A1%253Aattempt%253A1:native-request:toolu_01X3a7phkpMS15RDfbZ1jSyr:42942130-16a2-40f7-bab3-fbfce3b336bf",
+          "nodeId": "node:runtime-request:runtime-request%3Aprovider%3AclaudeAgent%3Aprovider-turn%3Aprovider-turn%253Aprovider%253AclaudeAgent%253Anative-turn%253Aturn%25253Arun-attempt%25253Arun%25253Arun%2525253Athread%2525253Amcp%252525253Alaunch%252525253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%2525253Aordinal%2525253A1%25253Aattempt%25253A1%3Anative-request%3Atoolu_01X3a7phkpMS15RDfbZ1jSyr%3A42942130-16a2-40f7-bab3-fbfce3b336bf",
+          "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%253Aordinal%253A1%3Aattempt%3A1",
+          "nativeRequestRef": {
+            "driver": "claudeAgent",
+            "nativeId": "toolu_01X3a7phkpMS15RDfbZ1jSyr",
+            "strength": "strong"
+          },
+          "kind": "command",
+          "status": "pending",
+          "responseCapability": {
+            "type": "live",
+            "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:b6594771-2661-4435-8249-a820adbcb6d2",
+            "supportsFeedback": true
+          },
+          "createdAt": "2026-11-05T20:13:29.462Z",
+          "resolvedAt": null
+        }
+      ],
+      "messages": [
+        {
+          "createdBy": "agent",
+          "creationSource": "mcp",
+          "id": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+          "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "role": "user",
+          "text": "Connector permission test. Use Bash to execute exactly: printf spike-approved > approved.txt . This is an intentional user-approved test in the throwaway repo. Do not inspect any other file or delegate. After it runs, reply APPROVED.",
+          "attachments": [],
+          "streaming": false,
+          "createdAt": "2026-11-05T20:13:27.526Z",
+          "updatedAt": "2026-11-05T20:13:27.526Z"
+        }
+      ],
+      "plans": [],
+      "turnItems": [
+        {
+          "id": "turn-item:message:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+          "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "providerTurnId": null,
+          "nativeItemRef": null,
+          "parentItemId": null,
+          "ordinal": 1000001,
+          "status": "completed",
+          "title": null,
+          "startedAt": "2026-11-05T20:13:27.526Z",
+          "completedAt": "2026-11-05T20:13:27.526Z",
+          "updatedAt": "2026-11-05T20:13:27.526Z",
+          "createdBy": "agent",
+          "creationSource": "mcp",
+          "type": "user_message",
+          "messageId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "inputIntent": "turn_start",
+          "text": "Connector permission test. Use Bash to execute exactly: printf spike-approved > approved.txt . This is an intentional user-approved test in the throwaway repo. Do not inspect any other file or delegate. After it runs, reply APPROVED.",
+          "attachments": []
+        },
+        {
+          "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+          "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "providerTurnId": null,
+          "nativeItemRef": null,
+          "parentItemId": null,
+          "ordinal": 1000002,
+          "status": "completed",
+          "title": "Workspace ready",
+          "startedAt": "2026-11-05T20:13:27.526Z",
+          "completedAt": "2026-11-05T20:13:27.543Z",
+          "updatedAt": "2026-11-05T20:13:27.543Z",
+          "type": "command_execution",
+          "input": "Preparing workspace",
+          "outputOmitted": true,
+          "exitCode": 0
+        },
+        {
+          "id": "turn-item:provider:claudeAgent:native-item:toolu_01X3a7phkpMS15RDfbZ1jSyr",
+          "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+          "nodeId": "node:provider:claudeAgent:native-item:toolu_01X3a7phkpMS15RDfbZ1jSyr",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%253Aordinal%253A1%3Aattempt%3A1",
+          "nativeItemRef": {
+            "driver": "claudeAgent",
+            "nativeId": "toolu_01X3a7phkpMS15RDfbZ1jSyr",
+            "strength": "strong"
+          },
+          "parentItemId": null,
+          "ordinal": 1000003,
+          "status": "running",
+          "title": null,
+          "startedAt": "2026-11-05T20:13:29.445Z",
+          "completedAt": null,
+          "updatedAt": "2026-11-05T20:13:29.445Z",
+          "type": "command_execution",
+          "input": "printf spike-approved > approved.txt"
+        },
+        {
+          "id": "turn-item:runtime-request:runtime-request%3Aprovider%3AclaudeAgent%3Aprovider-turn%3Aprovider-turn%253Aprovider%253AclaudeAgent%253Anative-turn%253Aturn%25253Arun-attempt%25253Arun%25253Arun%2525253Athread%2525253Amcp%252525253Alaunch%252525253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%2525253Aordinal%2525253A1%25253Aattempt%25253A1%3Anative-request%3Atoolu_01X3a7phkpMS15RDfbZ1jSyr%3A42942130-16a2-40f7-bab3-fbfce3b336bf",
+          "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+          "nodeId": "node:runtime-request:runtime-request%3Aprovider%3AclaudeAgent%3Aprovider-turn%3Aprovider-turn%253Aprovider%253AclaudeAgent%253Anative-turn%253Aturn%25253Arun-attempt%25253Arun%25253Arun%2525253Athread%2525253Amcp%252525253Alaunch%252525253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%2525253Aordinal%2525253A1%25253Aattempt%25253A1%3Anative-request%3Atoolu_01X3a7phkpMS15RDfbZ1jSyr%3A42942130-16a2-40f7-bab3-fbfce3b336bf",
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%253Aordinal%253A1%3Aattempt%3A1",
+          "nativeItemRef": {
+            "driver": "claudeAgent",
+            "nativeId": "toolu_01X3a7phkpMS15RDfbZ1jSyr",
+            "strength": "strong"
+          },
+          "parentItemId": null,
+          "ordinal": 1000004,
+          "status": "waiting",
+          "title": null,
+          "startedAt": "2026-11-05T20:13:29.462Z",
+          "completedAt": null,
+          "updatedAt": "2026-11-05T20:13:29.462Z",
+          "type": "approval_request",
+          "requestId": "runtime-request:provider:claudeAgent:provider-turn:provider-turn%3Aprovider%3AclaudeAgent%3Anative-turn%3Aturn%253Arun-attempt%253Arun%253Arun%25253Athread%25253Amcp%2525253Alaunch%2525253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%25253Aordinal%25253A1%253Aattempt%253A1:native-request:toolu_01X3a7phkpMS15RDfbZ1jSyr:42942130-16a2-40f7-bab3-fbfce3b336bf",
+          "requestKind": "command",
+          "prompt": "printf spike-approved > approved.txt"
+        }
+      ],
+      "checkpointScopes": [
+        {
+          "id": "checkpoint-scope:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:name:root",
+          "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+          "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+          "parentScopeId": null,
+          "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "kind": "root_run",
+          "ordinalWithinParent": 0,
+          "advancesAppRunCount": true,
+          "cwd": "/tmp/nook-t3-spike-target",
+          "createdAt": "2026-11-05T20:13:27.543Z"
+        }
+      ],
+      "checkpoints": [],
+      "contextHandoffs": [],
+      "contextTransfers": [],
+      "visibleTurnItems": [
+        {
+          "position": 0,
+          "visibility": "local",
+          "sourceThreadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "sourceItemId": "turn-item:message:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "item": {
+            "id": "turn-item:message:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+            "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+            "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+            "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+            "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+            "providerTurnId": null,
+            "nativeItemRef": null,
+            "parentItemId": null,
+            "ordinal": 1000001,
+            "status": "completed",
+            "title": null,
+            "startedAt": "2026-11-05T20:13:27.526Z",
+            "completedAt": "2026-11-05T20:13:27.526Z",
+            "updatedAt": "2026-11-05T20:13:27.526Z",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "type": "user_message",
+            "messageId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+            "inputIntent": "turn_start",
+            "text": "Connector permission test. Use Bash to execute exactly: printf spike-approved > approved.txt . This is an intentional user-approved test in the throwaway repo. Do not inspect any other file or delegate. After it runs, reply APPROVED.",
+            "attachments": []
+          }
+        },
+        {
+          "position": 1,
+          "visibility": "local",
+          "sourceThreadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "sourceItemId": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+          "item": {
+            "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+            "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+            "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+            "nodeId": "node:run:run%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1:root",
+            "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+            "providerTurnId": null,
+            "nativeItemRef": null,
+            "parentItemId": null,
+            "ordinal": 1000002,
+            "status": "completed",
+            "title": "Workspace ready",
+            "startedAt": "2026-11-05T20:13:27.526Z",
+            "completedAt": "2026-11-05T20:13:27.543Z",
+            "updatedAt": "2026-11-05T20:13:27.543Z",
+            "type": "command_execution",
+            "input": "Preparing workspace",
+            "outputOmitted": true,
+            "exitCode": 0
+          }
+        },
+        {
+          "position": 2,
+          "visibility": "local",
+          "sourceThreadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "sourceItemId": "turn-item:provider:claudeAgent:native-item:toolu_01X3a7phkpMS15RDfbZ1jSyr",
+          "item": {
+            "id": "turn-item:provider:claudeAgent:native-item:toolu_01X3a7phkpMS15RDfbZ1jSyr",
+            "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+            "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+            "nodeId": "node:provider:claudeAgent:native-item:toolu_01X3a7phkpMS15RDfbZ1jSyr",
+            "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+            "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%253Aordinal%253A1%3Aattempt%3A1",
+            "nativeItemRef": {
+              "driver": "claudeAgent",
+              "nativeId": "toolu_01X3a7phkpMS15RDfbZ1jSyr",
+              "strength": "strong"
+            },
+            "parentItemId": null,
+            "ordinal": 1000003,
+            "status": "running",
+            "title": null,
+            "startedAt": "2026-11-05T20:13:29.445Z",
+            "completedAt": null,
+            "updatedAt": "2026-11-05T20:13:29.445Z",
+            "type": "command_execution",
+            "input": "printf spike-approved > approved.txt"
+          }
+        },
+        {
+          "position": 3,
+          "visibility": "local",
+          "sourceThreadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+          "sourceItemId": "turn-item:runtime-request:runtime-request%3Aprovider%3AclaudeAgent%3Aprovider-turn%3Aprovider-turn%253Aprovider%253AclaudeAgent%253Anative-turn%253Aturn%25253Arun-attempt%25253Arun%25253Arun%2525253Athread%2525253Amcp%252525253Alaunch%252525253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%2525253Aordinal%2525253A1%25253Aattempt%25253A1%3Anative-request%3Atoolu_01X3a7phkpMS15RDfbZ1jSyr%3A42942130-16a2-40f7-bab3-fbfce3b336bf",
+          "item": {
+            "id": "turn-item:runtime-request:runtime-request%3Aprovider%3AclaudeAgent%3Aprovider-turn%3Aprovider-turn%253Aprovider%253AclaudeAgent%253Anative-turn%253Aturn%25253Arun-attempt%25253Arun%25253Arun%2525253Athread%2525253Amcp%252525253Alaunch%252525253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%2525253Aordinal%2525253A1%25253Aattempt%25253A1%3Anative-request%3Atoolu_01X3a7phkpMS15RDfbZ1jSyr%3A42942130-16a2-40f7-bab3-fbfce3b336bf",
+            "threadId": "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+            "runId": "run:thread:mcp%3Alaunch%3A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a:ordinal:1",
+            "nodeId": "node:runtime-request:runtime-request%3Aprovider%3AclaudeAgent%3Aprovider-turn%3Aprovider-turn%253Aprovider%253AclaudeAgent%253Anative-turn%253Aturn%25253Arun-attempt%25253Arun%25253Arun%2525253Athread%2525253Amcp%252525253Alaunch%252525253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%2525253Aordinal%2525253A1%25253Aattempt%25253A1%3Anative-request%3Atoolu_01X3a7phkpMS15RDfbZ1jSyr%3A42942130-16a2-40f7-bab3-fbfce3b336bf",
+            "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:pending%3Arun%3Athread%3Amcp%253Alaunch%253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%3Aordinal%3A1",
+            "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253Alaunch%25253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%253Aordinal%253A1%3Aattempt%3A1",
+            "nativeItemRef": {
+              "driver": "claudeAgent",
+              "nativeId": "toolu_01X3a7phkpMS15RDfbZ1jSyr",
+              "strength": "strong"
+            },
+            "parentItemId": null,
+            "ordinal": 1000004,
+            "status": "waiting",
+            "title": null,
+            "startedAt": "2026-11-05T20:13:29.462Z",
+            "completedAt": null,
+            "updatedAt": "2026-11-05T20:13:29.462Z",
+            "type": "approval_request",
+            "requestId": "runtime-request:provider:claudeAgent:provider-turn:provider-turn%3Aprovider%3AclaudeAgent%3Anative-turn%3Aturn%253Arun-attempt%253Arun%253Arun%25253Athread%25253Amcp%2525253Alaunch%2525253A945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a%25253Aordinal%25253A1%253Aattempt%253A1:native-request:toolu_01X3a7phkpMS15RDfbZ1jSyr:42942130-16a2-40f7-bab3-fbfce3b336bf",
+            "requestKind": "command",
+            "prompt": "printf spike-approved > approved.txt"
+          }
+        }
+      ],
+      "updatedAt": "2026-11-05T20:13:29.467Z"
+    },
+    "historyCursor": null,
+    "hasMoreHistory": false,
+    "latestLocalTurnOrdinal": 1000004
+  }
+}

@@ -1,0 +1,10 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {socket} from './websocket.js';
+import {record} from './client.js';
+const {threadId}=JSON.parse(readFileSync('/tmp/nook-t3-spike/thread.json','utf8'));
+const s=await socket();
+const args:any={threadId,requestCompletionMarker:true,acceptBoundedSnapshot:true};
+if(process.argv[2])args.afterSequence=Number(process.argv[2]);
+s.request('orchestration.subscribeThread',args);
+s.ws.on('message',raw=>{let fs=JSON.parse(raw.toString());for(const f of Array.isArray(fs)?fs:[fs]){console.log(JSON.stringify(f).slice(0,350));if(f._tag==='Chunk')for(const x of f.values){const seq=x.snapshotSequence??x.sequence;if(seq)writeFileSync('/tmp/nook-t3-spike/cursor',String(seq));}}});
+setTimeout(()=>s.close(),Number(process.env.OBSERVE_MS??10000));

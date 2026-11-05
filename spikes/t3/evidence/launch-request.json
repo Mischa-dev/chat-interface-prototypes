@@ -1,0 +1,21 @@
+{
+  "projectId": "1d11abd0-c753-498d-ba85-532408b1ba18",
+  "title": "nook-step0-question",
+  "runtimeMode": "approval-required",
+  "interactionMode": "plan",
+  "workspaceStrategy": {
+    "type": "root"
+  },
+  "modelSelection": {
+    "provider": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+      {
+        "id": "effort",
+        "value": "low"
+      }
+    ]
+  },
+  "clientRequestId": "nook-step0-question-v1",
+  "message": "Connector test only. Do not inspect files or use shell. Use AskUserQuestion to ask exactly one question: Which word should I echo? Offer ALPHA and BETA. Wait for the answer, then reply with only the chosen word. Do not delegate."
+}

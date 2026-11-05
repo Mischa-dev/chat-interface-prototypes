@@ -1,0 +1,29 @@
+{
+  "verifiedAt": "2026-11-05T20:23:43.418Z",
+  "testThreads": [
+    "mcp:launch:c893dbf0ff88e665b6ab00e33d26cc0295f48252b087a0ecbdfe5349a1c3a1c9",
+    "mcp:launch:945271e1592fd0010ae005b532405af0e86e28338c92048ec221548e6dd49b5a",
+    "mcp:launch:a011db0a81f5a808c12f885fd370e810f7a5d783d79f15101483ef89eb49d681"
+  ],
+  "checks": [
+    "SDK MCP initialization and tool listing",
+    "launch retry preserved thread and initial run",
+    "structured question answered after disconnect/reconnect",
+    "command approval observed and accepted over websocket",
+    "real provider failure",
+    "interrupted run",
+    "missed terminal event replayed after cursor",
+    "websocket ping/pong",
+    "repeated metadata reads did not change snapshot sequence",
+    "threads archived; project and target removed; sessions revoked"
+  ],
+  "unverified": [
+    "live waiting_for_children and completion-delivery side effects",
+    "service restart recovery",
+    "expired/not_resumable requests",
+    "queued/steered/restarted delivery",
+    "cross-session idempotency and crash races",
+    "remote/Tailscale transport",
+    "global cheapest model ranking"
+  ]
+}

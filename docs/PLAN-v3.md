@@ -205,6 +205,20 @@ deliver completion wakes to a *T3 parent thread*, and results are marked deliver
 So the connector must speak T3's semantics, not a generic "MCP + polling" guess. Top-level
 threads and delegated tasks are treated differently. Use native idempotency if T3 has it.
 
+**Spike result (done, 5 Nov; see `spikes/t3/FINDINGS.md`):** feasible. Corrections to the above:
+- MCP lives at **`/mcp`** (not `/api/mcp`) and needs a token issued with `--subject mcp-client`.
+  It covers launch, send, read, wait, interrupt and **answering questions**.
+- **Approvals and the replayable status feed need T3's websocket** (`orchestration.subscribeThread`:
+  snapshot → `synchronized` → sequenced events; replay from a cursor), with a *second*, ordinary
+  token. So the connector is MCP + a small protocol-2 websocket adapter. No fork of T3 needed.
+- **Detect questions/approvals from pending runtime requests, not run status** (a run can say
+  "running" while blocked on a question). Finished provider turn ≠ finished run ≠ settled work.
+- **Launches are natively idempotent** with `clientRequestId`, scoped to the token's session:
+  persist the key + session and retry unchanged; a new token = a new namespace.
+- The external unit is a **top-level T3 thread** (external `delegate_task` is refused).
+- nook must keep its own allowlist of thread/project ids it launched; the token can see more.
+- Still unverified: live child-work settlement, T3 service restart, reaching T3 from the RHEL box.
+
 **Then the design** (T3-specific logic lives inside the connector):
 1. **Propose → approve.** Launching has an *ask* policy, so the UI shows a **launch card**
    (threads, briefs, target project, max count) with Launch / Edit / Cancel, bound to those
