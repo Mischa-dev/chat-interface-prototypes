@@ -12,3 +12,5 @@ export const partRenderers: Record<string, Component<PartProps>> = {
 
 /** parts that group into one row of chips (rendered compactly together) */
 export const inlineParts = new Set(['tool']);
+
+import ArtifactPart from './ArtifactPart.svelte'; partRenderers.artifact = ArtifactPart as Component<PartProps>;

@@ -30,9 +30,16 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
     "@sveltejs/adapter-node": "^5.5.8",
+    "@xmldom/xmldom": "0.8.15",
+    "dompurify": "3.4.17",
     "jose": "^6.2.15",
+    "mermaid": "11.17.2",
     "openai": "^7.52.0",
     "postgres": "^4.0.0",
+    "vega": "6.2.0",
+    "vega-embed": "7.0.2",
+    "vega-interpreter": "2.3.2",
+    "vega-lite": "6.4.1",
     "zod": "^4.6.7"
   }
 }
