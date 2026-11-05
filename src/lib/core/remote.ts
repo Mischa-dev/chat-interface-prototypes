@@ -23,7 +23,7 @@ export async function detectServer(): Promise<Session | 'unauthorized' | null> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** JSON request; retries network failures (safe: mutations carry request ids or are idempotent) */
-export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown; retries?: number } = {}): Promise<T> {
+export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown; retries?: number; timeoutMs?: number } = {}): Promise<T> {
   const tries = init.retries ?? (init.method && init.method !== 'GET' ? 2 : 1);
   let last: unknown;
   for (let i = 0; i <= tries; i++) {
@@ -32,7 +32,8 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
         method: init.method ?? 'GET',
         credentials: 'same-origin',
         headers: init.body !== undefined ? { 'content-type': 'application/json' } : undefined,
-        body: init.body !== undefined ? JSON.stringify(init.body) : undefined
+        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+        signal: init.timeoutMs ? AbortSignal.timeout(init.timeoutMs) : undefined
       });
       if (r.status === 401) { signedOut(); throw new ApiError(401, 'Signed out: reload to sign in again'); }
       if (!r.ok) {

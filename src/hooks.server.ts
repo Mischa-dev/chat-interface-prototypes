@@ -1,9 +1,11 @@
 import { json, type Handle, type ServerInit } from '@sveltejs/kit';
+import { dev } from '$app/environment';
 import { assertConfig, config } from '$lib/server/config';
 import { migrate, waitForDb } from '$lib/server/db';
 import { checkMasterKey } from '$lib/server/crypto';
 import { authenticate, bootstrapOwner, sameOrigin } from '$lib/server/auth';
-import { recoverInterrupted, shutdown } from '$lib/server/runs';
+import { recoverInterrupted, interruptAll, shutdown } from '$lib/server/runs';
+import { closeAllStreams } from '$lib/server/bus';
 
 export const init: ServerInit = async () => {
   assertConfig();
@@ -12,7 +14,11 @@ export const init: ServerInit = async () => {
   await migrate();
   await bootstrapOwner();
   await recoverInterrupted();
-  // adapter-node emits this on SIGTERM/SIGINT once in-flight requests drain
+  // SIGTERM: save running replies as interrupted and end SSE streams right away (they'd otherwise
+  // hold adapter-node's request drain open); adapter-node then emits sveltekit:shutdown and we
+  // close the pool. Keep SHUTDOWN_TIMEOUT below the container's StopTimeout.
+  // (production only: in dev, a SIGTERM listener would keep the Vite server from exiting)
+  if (!dev) for (const sig of ['SIGTERM', 'SIGINT'] as const) process.once(sig, () => { closeAllStreams(); void interruptAll(); });
   process.once('sveltekit:shutdown' as never, () => { void shutdown(); });
   if (config.authMode === 'dev') console.warn('nook: DEV AUTH: every request is treated as the owner. Never expose this publicly.');
 };

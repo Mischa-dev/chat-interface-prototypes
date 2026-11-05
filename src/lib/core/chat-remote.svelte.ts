@@ -33,6 +33,8 @@ const personaSystem = (agentId: string) => {
   if (!a) return undefined;
   return `You are ${a.name}${a.role ? `, ${a.role}` : ''}. ${a.bio}`.trim() + '\nReply as this persona, in a natural chat register.';
 };
+const MAX_BUFFERED = 2000; // live events held while a snapshot loads; beyond this, start over
+const SNAPSHOT_TIMEOUT = 15_000;
 const splitThoughts = (raw: string) => raw.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
 
 export class RemoteBridge {
@@ -52,6 +54,8 @@ export class RemoteBridge {
   /** chats created on this device whose POST hasn't landed yet: sends wait for it */
   #creating = new Map<string, Promise<unknown>>();
   #disconnect: (() => void) | null = null;
+  /** consecutive failed snapshot loads per conversation (backoff) */
+  #fails = new Map<string, number>();
 
   constructor(chat: ChatState, session: Session) {
     this.#c = chat;
@@ -134,12 +138,18 @@ export class RemoteBridge {
     if (!this.#buffer.has(id)) this.#buffer.set(id, []);
     let s: Snapshot;
     try {
-      s = await api<Snapshot>(`/api/conversations/${encodeURIComponent(id)}`);
+      s = await api<Snapshot>(`/api/conversations/${encodeURIComponent(id)}`, { timeoutMs: SNAPSHOT_TIMEOUT });
     } catch (e) {
-      if (this.#loadGen.get(id) === g) this.#buffer.delete(id);
+      if (this.#loadGen.get(id) !== g) return;
+      this.#buffer.delete(id);
       if (e instanceof ApiError && e.status === 404) return;
+      // the buffered events are gone, so the only safe state is a fresh snapshot: retry with backoff
+      const n = (this.#fails.get(id) ?? 0) + 1;
+      this.#fails.set(id, n);
+      setTimeout(() => { if (this.#c.thread(id) && this.#loadGen.get(id) === g) void this.load(id).catch(() => {}); }, Math.min(15_000, 300 * 2 ** (n - 1)));
       throw e;
     }
+    this.#fails.delete(id);
     if (this.#loadGen.get(id) !== g) return; // a newer load owns this conversation now
     const c = this.#c;
     const t = c.thread(id);
@@ -174,7 +184,17 @@ export class RemoteBridge {
   apply(e: ServerEvent) {
     const cid = e.conversationId as string | undefined;
     // conversation-level list events apply now; per-conversation ones wait for a loading snapshot
-    if (cid && this.#buffer.has(cid) && !e.type.startsWith('conversation.')) { this.#buffer.get(cid)!.push(e); return; }
+    if (cid && this.#buffer.has(cid) && !e.type.startsWith('conversation.')) {
+      const buf = this.#buffer.get(cid)!;
+      buf.push(e);
+      if (buf.length > MAX_BUFFERED) {
+        // the snapshot is taking too long: drop this load and its buffer, take a fresh one
+        this.#loadGen.set(cid, (this.#loadGen.get(cid) ?? 0) + 1);
+        this.#buffer.delete(cid);
+        this.#scheduleResync(cid);
+      }
+      return;
+    }
     this.#applyNow(e);
   }
 
@@ -195,6 +215,8 @@ export class RemoteBridge {
         c.threads.splice(c.threads.indexOf(t), 1);
         delete c.gens[t.id];
         this.#loaded.delete(t.id);
+        this.#buffer.delete(t.id);
+        this.#fails.delete(t.id);
         if (c.activeId === t.id) this.newChat();
         break;
       }

@@ -16,6 +16,11 @@ const seqs = new Map<string, number>();
 
 export const currentSeq = (workspaceId: string) => seqs.get(workspaceId) ?? 0;
 
+/** open SSE streams' close functions: shutdown ends them so the adapter can finish draining */
+const streams = new Set<() => void>();
+export const trackStream = (close: () => void) => { streams.add(close); return () => streams.delete(close); };
+export const closeAllStreams = () => { for (const c of [...streams]) c(); };
+
 /** returns null when the workspace already has too many open streams */
 export function subscribe(workspaceId: string, fn: Listener) {
   let s = subs.get(workspaceId);
