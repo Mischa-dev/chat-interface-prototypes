@@ -456,13 +456,27 @@ export class RemoteBridge {
     void api(`/api/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { pinned: t.pinned } }).catch((e) => { t.pinned = !t.pinned; toast(e.message); });
   }
 
-  unqueue(id: string) {
-    const c = this.#c;
-    const list = c.queues[c.activeId] ?? [];
-    const q = list.find((x) => x.id === id);
-    c.queues[c.activeId] = list.filter((x) => x.id !== id);
-    void api(`/api/queue/${encodeURIComponent(id)}`, { method: 'DELETE', retries: 0 }).catch(() => { void this.load(c.activeId).catch(() => {}); });
-    return q;
+  async unqueue(id: string) {
+    const c = this.#c, threadId = c.activeId;
+    try {
+      const q = await api<{ text: string; attachments: Attachment[] }>(`/api/queue/${encodeURIComponent(id)}`, { method: 'DELETE', retries: 0 });
+      c.queues[threadId] = (c.queues[threadId] ?? []).filter((x) => x.id !== id);
+      return q;
+    } catch (e) {
+      void this.load(threadId).catch(() => {});
+      toast((e as Error).message);
+      return undefined;
+    }
+  }
+
+  async editQueued(id: string) {
+    const c = this.#c, threadId = c.activeId;
+    const q = await this.unqueue(id);
+    if (!q) return false;
+    // The server has released these reservations: the composer may now resend/remove them.
+    c.drafts[threadId] = q.text;
+    c.pendings[threadId] = [...(c.pendings[threadId] ?? []), ...q.attachments];
+    return c.activeId === threadId;
   }
 
   sendQueuedNow(id: string) { void api(`/api/queue/${encodeURIComponent(id)}/send-now`, { method: 'POST', retries: 0 }).catch((e) => toast(e.message)); }

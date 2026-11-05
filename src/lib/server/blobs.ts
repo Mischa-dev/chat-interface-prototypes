@@ -73,3 +73,9 @@ export async function collectUploads(workspaceId: string) {
     if (!exists.length) await blobs.delete(key);
   }
 }
+
+/** Public shape shared by queued and released uploads. */
+export const attachmentDescriptor = (a: { id: string; kind: string; name: string; size: number | string }) => ({
+  id: a.id, kind: a.kind, name: a.name, meta: `${a.size} bytes`, url: `/api/attachments/${a.id}`,
+  thumb: a.kind === 'image' ? `url(/api/attachments/${a.id})` : null
+});

@@ -68,12 +68,24 @@ export async function snapshot(p: Principal, id: string) {
   const msgs = recent.slice(0, SNAPSHOT_LIMIT).reverse();
   const [run] = await sql<{ id: string; output_message_id: string | null; config: { author?: string; modelRef?: string } }[]>`
     select id, output_message_id, config from runs where conversation_id = ${id} and status = 'running'`;
-  const queue = await sql<{ id: string; text: string; reason: string; config: Record<string, unknown> }[]>`
-    select id, text, reason, config from pending_inputs where conversation_id = ${id} and workspace_id = ${p.workspaceId} order by created_at`;
+  const queue = await queuedInputs(p.workspaceId, id);
   return {
     cursor, boot: BOOT, hasMore,
     thread: toThread(c, msgs.map(toMsg)),
     run: run ? { id: run.id, msgId: run.output_message_id, who: run.config.author ?? 'assistant', model: run.config.modelRef ?? '' } : null,
-    queue: queue.map((q) => ({ id: q.id, text: q.text, attachments: [], reason: q.reason, over: { effort: q.config.effort } }))
+    queue
   };
+}
+
+/** Queue events and snapshots carry the same reserved upload descriptors. */
+export async function queuedInputs(workspaceId: string, convId: string) {
+  const rows = await sql<{ id: string; text: string; reason: string; config: Record<string, unknown>; attachments: unknown[] }[]>`
+    select p.id, p.text, p.reason, p.config, coalesce((select jsonb_agg(jsonb_build_object(
+      'id', a.id, 'kind', a.kind, 'name', a.name, 'meta', a.size || ' bytes',
+      'url', '/api/attachments/' || a.id,
+      'thumb', case when a.kind = 'image' then 'url(/api/attachments/' || a.id || ')' else null end
+    ) order by a.id) from attachments a where a.workspace_id = p.workspace_id
+      and a.request_id = p.request_id and a.message_id is null), '[]') as attachments
+    from pending_inputs p where p.conversation_id = ${convId} and p.workspace_id = ${workspaceId} order by p.created_at`;
+  return rows.map(q => ({ id: q.id, text: q.text, attachments: q.attachments, reason: q.reason, over: { effort: q.config.effort } }));
 }

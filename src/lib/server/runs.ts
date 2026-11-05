@@ -16,7 +16,7 @@
  *  - Runs live in this process, independent of any request: closing the phone never stops one.
  *  - A live run is registered synchronously when launched; cancelling it is effective whether it
  *    hasn't started streaming yet, is mid-stream, or is about to finish. */
-import { historyAttachments } from './blobs';
+import { attachmentDescriptor, historyAttachments } from './blobs';
 import { error } from '@sveltejs/kit';
 import { sql, type Tx } from './db';
 import { publish } from './bus';
@@ -25,7 +25,7 @@ import { resolveModel, credentialsFor, getSettings, type ConnRow } from './model
 import { adapterFor, type ConnectionKind, type Effort, type HistoryTurn, type Step, type Usage, type NativeReply } from './providers';
 import { availableTools, specsFor, runTool, toolByName, type MessagePart } from './tools';
 import { systemPrompt, gatherContext, renderContext } from './context';
-import { getConversation, toMsg, type MsgRow } from './conversations';
+import { getConversation, queuedInputs, toMsg, type MsgRow } from './conversations';
 import { providerError, logFields } from './providers/errors';
 import type { Principal } from './auth';
 import { env } from '$env/dynamic/private';
@@ -47,7 +47,7 @@ const MAX_TOOL_ROUNDS = 10;
 
 interface Live {
   workspaceId: string; conversationId: string; runId: string; msgId: string; cfg: RunConfig;
-  ac: AbortController; text: string; thinking: string; state: 'thinking' | 'streaming'; parts: MessagePart[];
+  ac: AbortController; text: string; thinking: string; state: 'thinking' | 'streaming'; parts: MessagePart[]; usage: Usage;
   /** set once a cancel/interrupt/shutdown committed: the executor must not write or publish */
   cancelled: boolean; timedOut: boolean; flushing: Promise<void>;
 }
@@ -126,18 +126,20 @@ async function createRun(tx: Tx, workspaceId: string, convId: string, inputMsgId
 type Cancelled = { runId: string; convId: string; workspaceId: string; m: MsgRow };
 /** inside a conversation-locked tx: cancel the running run, keeping its partial text */
 async function cancelInTx(tx: Tx, workspaceId: string, runId: string): Promise<Cancelled | null> {
+  const L = live.get(runId);
+  const usage = L ? { ...L.usage } : null;
   const [r] = await tx<{ conversation_id: string; output_message_id: string }[]>`
-    update runs set status = 'cancelled', stop_reason = 'cancelled', finished_at = now()
+    update runs set status = 'cancelled', stop_reason = 'cancelled', usage = coalesce(${usage ? tx.json(usage as never) : null}::jsonb, usage), finished_at = now()
     where id = ${runId} and workspace_id = ${workspaceId} and status = 'running' returning conversation_id, output_message_id`;
   if (!r) return null;
   await tx`update t3_wakes set status='cancelled' where run_id=${runId} and workspace_id=${workspaceId} and status='running'`;
-  const L = live.get(runId);
   const text = L ? L.text : null, thinking = L ? L.thinking || null : null;
   const parts = L ? L.parts.map((p) => (p.type === 'tool' && p.status === 'running' ? { ...p, status: 'error', summary: 'stopped' } : p)) : null;
   const [m] = await tx<MsgRow[]>`update messages set
       text = coalesce(${text}, text), thinking = coalesce(${thinking}, thinking), state = 'stopped', updated_at = now(),
       parts = coalesce(${parts ? tx.json(parts as never) : null}::jsonb, parts),
-      superseded_at = case when coalesce(${text}, text) = '' and coalesce(${thinking}, thinking) is null then now() else null end
+      usage = coalesce(${usage ? tx.json(usage as never) : null}::jsonb, usage),
+      superseded_at = case when coalesce(${text}, text) = '' and coalesce(${thinking}, thinking) is null and coalesce(${parts ? tx.json(parts as never) : null}::jsonb, parts) = '[]'::jsonb then now() else null end
     where id = ${r.output_message_id} returning *`;
   return { runId, convId: r.conversation_id, workspaceId, m };
 }
@@ -240,7 +242,7 @@ export async function accept(p: Principal, convId: string, body: SendBody) {
 
 /** register synchronously (so a cancel can always find it), then stream in the background */
 function launch(workspaceId: string, convId: string, runId: string, msg: MsgRow, cfg: RunConfig) {
-  const L: Live = { workspaceId, conversationId: convId, runId, msgId: msg.id, cfg, ac: new AbortController(), text: '', thinking: '', state: 'thinking', parts: [], cancelled: false, timedOut: false, flushing: Promise.resolve() };
+  const L: Live = { workspaceId, conversationId: convId, runId, msgId: msg.id, cfg, ac: new AbortController(), text: '', thinking: '', state: 'thinking', parts: [], usage: {}, cancelled: false, timedOut: false, flushing: Promise.resolve() };
   live.set(runId, L);
   publish(workspaceId, { type: 'message.upsert', conversationId: convId, message: toMsg(msg) });
   publish(workspaceId, { type: 'run.started', conversationId: convId, run: { id: runId, msgId: msg.id, who: cfg.author, model: cfg.modelRef } });
@@ -284,10 +286,11 @@ export async function history(convId: string, beforeMsgId: string): Promise<Hist
 function flush(L: Live, force = false) {
   L.flushing = L.flushing.then(async () => {
     if (L.cancelled) return;
-    const text = L.text, thinking = L.thinking || null, state = L.state, parts = structuredClone(L.parts);
+    const text = L.text, thinking = L.thinking || null, state = L.state, parts = structuredClone(L.parts), usage = { ...L.usage };
     await sql.begin(async (tx) => {
       await tx`select 1 from conversations where id = ${L.conversationId} for no key update`;
-      await tx`update messages set text = ${text}, thinking = ${thinking}, state = ${state}, parts = ${tx.json(parts as never)}, updated_at = now()
+      await tx`update runs set usage = ${tx.json(usage as never)} where id = ${L.runId} and status = 'running'`;
+      await tx`update messages set usage = ${tx.json(usage as never)}, text = ${text}, thinking = ${thinking}, state = ${state}, parts = ${tx.json(parts as never)}, updated_at = now()
         where id = ${L.msgId} and exists (select 1 from runs where id = ${L.runId} and status = 'running')`;
     });
   }).catch((e) => { if (force) throw e; });
@@ -332,7 +335,7 @@ async function execute(L: Live) {
     const toolNames = (cfg.tools ?? []).filter((n) => toolByName(n));
     const specs = specsFor(toolNames);
     const steps: Step[] = [];
-    const usage: Usage = {};
+    const usage = L.usage;
     let done: { stop: string; usage: Usage; native: NativeReply | null; refusal?: string; calls?: { id: string; name: string; input: unknown }[] } | null = null;
     const emitText = (delta: string) => {
       if (cfg.wakeMode === 'triage') return;
@@ -364,7 +367,13 @@ async function execute(L: Live) {
       if (!done) throw new Error('The reply ended unexpectedly (no completion from the provider).');
       for (const k of ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning'] as const) if (done.usage?.[k] != null) usage[k] = (usage[k] ?? 0) + done.usage[k]!;
       const calls = done.calls ?? [];
-      if (!calls.length || round >= MAX_TOOL_ROUNDS) break;
+      dirty = true; // completed-round usage survives a later interrupted round
+      if (!calls.length) break;
+      if (round >= MAX_TOOL_ROUNDS) {
+        // These calls have no outcomes. Stopped replies replay only portable text.
+        emitText(`${L.text ? '\n\n' : ''}Tool limit reached. Please send a new message to continue.`);
+        throw new Error('Tool limit reached (10 rounds).');
+      }
       // run this round's tools (in order; each becomes a visible chip on the reply)
       const results: Step['results'] = [];
       for (const call of calls) {
@@ -383,7 +392,11 @@ async function execute(L: Live) {
       if (L.cancelled) return;
       if (L.ac.signal.aborted) throw new Error(L.timedOut ? 'timeout' : 'aborted');
       steps.push({ native: done.native?.content ?? [], calls, results });
-      if (calls.some(c => ['t3_propose_launch','t3_propose_message'].includes(c.name))) break;
+      if (calls.some(c => ['t3_propose_launch','t3_propose_message'].includes(c.name))) {
+        // The paired round is in steps; do not append its tool_use again as final content.
+        done.native = null;
+        break;
+      }
     }
     done = { ...done!, usage, native: done!.native ? { ...done!.native, steps: steps.length ? steps : undefined } : steps.length ? { kind: cfg.kind, content: [], steps } : null };
     if (cfg.wakeMode === 'triage') {
@@ -416,10 +429,10 @@ async function execute(L: Live) {
     await L.flushing.catch(() => {});
     const fin = await sql.begin(async (tx) => {
       await lockConversation(tx, workspaceId, convId, false);
-      const ok = await tx`update runs set status = 'failed', stop_reason = ${L.timedOut ? 'timeout' : 'error'}, error = ${msg}, finished_at = now()
+      const ok = await tx`update runs set status = 'failed', stop_reason = ${L.timedOut ? 'timeout' : 'error'}, error = ${msg}, usage = ${tx.json(L.usage as never)}, finished_at = now()
         where id = ${runId} and status = 'running' returning id`;
       if (!ok.length) return null;
-      const [m] = await tx<MsgRow[]>`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped', parts = ${tx.json(L.parts.map((p) => (p.type === 'tool' && p.status === 'running' ? { ...p, status: 'error' } : p)) as never)}, error = ${msg}, updated_at = now() where id = ${msgId} returning *`;
+      const [m] = await tx<MsgRow[]>`update messages set usage = ${tx.json(L.usage as never)}, text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped', parts = ${tx.json(L.parts.map((p) => (p.type === 'tool' && p.status === 'running' ? { ...p, status: 'error' } : p)) as never)}, error = ${msg}, updated_at = now() where id = ${msgId} returning *`;
       return m;
     }).catch(() => null);
     if (fin && cfg.wakeId) await sql`update t3_wakes set status='failed' where id=${cfg.wakeId}`;
@@ -550,17 +563,22 @@ export async function deliverNow(p: Principal, queueId: string) {
 
 /** remove a queued item (only if it hasn't been claimed for delivery) */
 export async function unqueue(p: Principal, queueId: string) {
-  const [q] = await sql<{ conversation_id: string; text: string }[]>`
-    delete from pending_inputs where id = ${queueId} and workspace_id = ${p.workspaceId} returning conversation_id, text`;
-  if (!q) error(404, 'Queued message was already delivered or removed');
+  const q = await sql.begin(async (tx) => {
+    // DELETE claims the item against delivery; releasing uploads commits with its removal.
+    const [item] = await tx<{ conversation_id: string; text: string; request_id: string }[]>`
+      delete from pending_inputs where id = ${queueId} and workspace_id = ${p.workspaceId} returning conversation_id, text, request_id`;
+    if (!item) error(404, 'Queued message was already delivered or removed');
+    const files = await tx<{ id: string; kind: string; name: string; size: string }[]>`update attachments set request_id = null, conversation_id = null
+      where workspace_id = ${p.workspaceId} and request_id = ${item.request_id} and message_id is null
+      returning id, kind, name, size`;
+    return { ...item, attachments: files.map(attachmentDescriptor) };
+  });
   await publishQueue(p.workspaceId, q.conversation_id);
-  return { text: q.text };
+  return { text: q.text, attachments: q.attachments };
 }
 
 export async function publishQueue(workspaceId: string, convId: string) {
-  const q = await sql<{ id: string; text: string; reason: string; config: RunConfig }[]>`
-    select id, text, reason, config from pending_inputs where conversation_id = ${convId} and workspace_id = ${workspaceId} order by created_at`;
-  publish(workspaceId, { type: 'queue', conversationId: convId, queue: q.map((x) => ({ id: x.id, text: x.text, attachments: [], reason: x.reason, over: { effort: x.config.effort } })) });
+  publish(workspaceId, { type: 'queue', conversationId: convId, queue: await queuedInputs(workspaceId, convId) });
 }
 
 // ---- stop -----------------------------------------------------------------------------------
@@ -703,9 +721,9 @@ async function interruptOne(L: Live) {
   try {
     await sql.begin(async (tx) => {
       await lockConversation(tx, L.workspaceId, L.conversationId, false);
-      const ok = await tx`update runs set status = 'interrupted', stop_reason = 'shutdown', error = 'Interrupted by a server restart', finished_at = now()
+      const ok = await tx`update runs set status = 'interrupted', stop_reason = 'shutdown', error = 'Interrupted by a server restart', usage = ${tx.json(L.usage as never)}, finished_at = now()
         where id = ${L.runId} and status = 'running' returning id`;
-      if (ok.length) await tx`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped', parts = ${tx.json(L.parts.map((p) => (p.type === 'tool' && p.status === 'running' ? { ...p, status: 'error', summary: 'interrupted' } : p)) as never)},
+      if (ok.length) await tx`update messages set usage = ${tx.json(L.usage as never)}, text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped', parts = ${tx.json(L.parts.map((p) => (p.type === 'tool' && p.status === 'running' ? { ...p, status: 'error', summary: 'interrupted' } : p)) as never)},
         error = 'Interrupted by a server restart. Retry to answer again.', updated_at = now() where id = ${L.msgId}`;
     });
   } catch { /* recoverInterrupted will catch it on next boot */ }

@@ -219,15 +219,17 @@ class Chat {
     return true;
   }
   unqueue(id: string) {
-    if (this.remote) return this.remote.unqueue(id);
+    if (this.remote) { void this.remote.unqueue(id); return; }
     const list = this.queues[this.activeId] ?? [];
     const q = list.find((x) => x.id === id);
     this.queues[this.activeId] = list.filter((x) => x.id !== id);
     return q;
   }
-  editQueued(id: string) {
+  async editQueued(id: string) {
+    if (this.remote) return this.remote.editQueued(id);
     const q = this.unqueue(id);
-    if (q) { this.setDraft(q.text); this.pending = q.attachments; }
+    if (q) { this.setDraft(q.text); this.pending = [...this.pending, ...q.attachments]; }
+    return !!q;
   }
   sendQueuedNow(id: string) {
     if (this.remote) return this.remote.sendQueuedNow(id);

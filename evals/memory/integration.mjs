@@ -56,7 +56,7 @@ try{
  await send(`[[tool memory_forget {"id":"${revisedId}"}]]`);
  check(!(await sql`select id from memories where id in ${sql([saved,revisedId])}`).length,'forget deletes complete revision family');
  check(!(await sql`select id from memory_log where workspace_id=${session.workspaceId} and (before_data->>'id' in ${sql([saved,revisedId])} or after_data->>'id' in ${sql([saved,revisedId])})`).length,'forget removes log snapshots');
- check((await sql`select context from messages where id=${s2.thread.messages.at(-2).id}`)[0].context==='','forget invalidates frozen checkpoints');
+ check((await sql`select context from messages where id=${s2.thread.messages.at(-2).id}`)[0].context===null,'forget invalidates frozen checkpoints');
  await api('/api/memory',{action:'remember',text:'I prefer detailed replies'},'POST',400);
  checks++;console.log('PASS forgotten wording cannot be re-learned');
  const extra=await api('/api/memory',{action:'remember',text:'The source project uses Postgres',conversationId:cid});
@@ -103,7 +103,7 @@ try{
  check((await store.list(foreign)).length===0,'workspace isolation');
  // Check stale-provider writes against the database guard after a privacy revision.
  await sql`update messages set context='[memory revision:0] stale forgotten data' where id=${mid}`;
- check((await sql`select context from messages where id=${mid}`)[0].context==='','database rejects stale checkpoints after forget');
+ check((await sql`select context from messages where id=${mid}`)[0].context===null,'database rejects stale checkpoints after forget');
  const none=await gatherContext({workspaceId:ws,conversationId:ecid,userMessageId:mid,userText:'What do you know?',modelRef:'mock'});
  check(!none.some(b=>b.source==='memory'),'excluded chat gets no memory context');
  await api('/api/memory',{action:'delete-chat',conversationId:cid});

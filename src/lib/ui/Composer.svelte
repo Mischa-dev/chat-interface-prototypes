@@ -170,7 +170,7 @@
           <span class="qi"><Icon name="queue" size={14} /></span>
           <span class="qt"><small>{qLabel[q.reason]}</small>{q.text || `${q.attachments.length} attachment(s)`}</span>
           <button class="ibtn sm" type="button" title="Send now" aria-label="Send now" onclick={() => chat.sendQueuedNow(q.id)}><Icon name="steer" size={15} /></button>
-          <button class="ibtn sm" type="button" title="Edit" aria-label="Edit queued message" onclick={() => { chat.editQueued(q.id); value = chat.draft; ta?.focus(); }}><Icon name="edit" size={15} /></button>
+          <button class="ibtn sm" type="button" title="Edit" aria-label="Edit queued message" onclick={async () => { if (await chat.editQueued(q.id)) { value = chat.draft; ta?.focus(); } }}><Icon name="edit" size={15} /></button>
           <button class="ibtn sm" type="button" title="Remove" aria-label="Remove queued message" onclick={() => chat.unqueue(q.id)}><Icon name="x" size={15} /></button>
         </div>
       {/each}
