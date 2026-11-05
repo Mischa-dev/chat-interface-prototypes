@@ -1,0 +1,63 @@
+/* Message presentation styles. Messages carry structure; these files decide the look. */
+
+/* Markdown theming hooks */
+.thread, .mm .preview { --md-accent: var(--accent); --md-mono: var(--mono); --md-code-bg: var(--code); --md-code-fg: var(--fg); --md-code-border: var(--line); --md-radius: var(--r-md); --md-gap: 12px; line-height: 1.6; }
+
+
+/* ---- minimal: assistant text sits on the scene, user gets a soft pill ---- */
+.thread[data-style='minimal'] .me .bubble { padding: 9px 15px; border-radius: calc(var(--r) + 2px); background: var(--content); border: 1px solid var(--line); }
+.thread[data-style='minimal'] .me.first .bubble { border-top-right-radius: calc(var(--r) * 0.4 + 2px); }
+.thread[data-style='minimal'] .msg:not(.me) .bubble { padding: 2px 2px; }
+
+/* ---- bubbles: messenger ---- */
+.thread[data-style='bubbles'] .bubble { padding: 9px 14px; border-radius: calc(var(--r) + 4px); background: var(--content); border: 1px solid var(--line); }
+.thread[data-style='bubbles'] .me .bubble { background: var(--accent); color: var(--accent-fg); border-color: transparent; --md-accent: var(--accent-fg); }
+.thread[data-style='bubbles'] .msg:not(.me):not(.last) .bubble { border-bottom-left-radius: calc(var(--r) * 0.35); }
+.thread[data-style='bubbles'] .msg:not(.me):not(.first) .bubble { border-top-left-radius: calc(var(--r) * 0.35); }
+.thread[data-style='bubbles'] .me:not(.last) .bubble { border-bottom-right-radius: calc(var(--r) * 0.35); }
+.thread[data-style='bubbles'] .me:not(.first) .bubble { border-top-right-radius: calc(var(--r) * 0.35); }
+.thread[data-style='bubbles'] .msg:not(.me) .col { max-width: min(86%, 620px); }
+
+/* ---- terminal: transcript, prompt glyphs, mono-friendly ---- */
+.thread[data-style='terminal'] .lane, .thread[data-style='terminal'] .me .lane { flex-direction: row; }
+.thread[data-style='terminal'] .col, .thread[data-style='terminal'] .me .col { align-items: flex-start; max-width: 100%; }
+.thread[data-style='terminal'] .me .bubble::before { content: '› '; color: var(--accent); font-weight: 700; }
+.thread[data-style='terminal'] .me .bubble { color: var(--fg); padding-left: 0; }
+.thread[data-style='terminal'] .me .plain { display: inline; }
+.thread[data-style='terminal'] .msg:not(.me) .bubble { padding-left: 14px; border-left: 1px solid var(--line-2); }
+.thread[data-style='terminal'] .name { color: var(--accent) !important; font-family: var(--mono); font-weight: 600; }
+.thread[data-style='terminal'] .name::before { content: '◆ '; }
+.thread[data-style='terminal'] .msg.first { margin-top: calc(var(--gap) * 1.8); }
+
+/* ---- cards: every message is a little glass card ---- */
+.thread[data-style='cards'] .col { width: 100%; }
+.thread[data-style='cards'] .me .col { width: auto; }
+.thread[data-style='cards'] .bubble { width: 100%; padding: 14px 16px; border-radius: var(--r); background: var(--content); border: 1px solid var(--line); }
+.thread[data-style='cards'] .me .bubble { background: color-mix(in srgb, var(--accent) 14%, var(--content)); }
+
+/* ---- stage (groups): speakers get a coloured rail, like a script ---- */
+.thread[data-style='stage'] .lane, .thread[data-style='stage'] .me .lane { flex-direction: row; }
+.thread[data-style='stage'] .col, .thread[data-style='stage'] .me .col { align-items: flex-start; max-width: 100%; }
+.thread[data-style='stage'] .bubble { padding: 4px 0 4px 14px; border-left: 3px solid hsl(var(--hue) 60% 60% / 0.8); }
+.thread[data-style='stage'] .me .bubble { border-left-color: var(--accent); }
+.thread[data-style='transcript'] .lane, .thread[data-style='transcript'] .me .lane { flex-direction: row; }
+.thread[data-style='transcript'] .col, .thread[data-style='transcript'] .me .col { align-items: flex-start; max-width: 100%; }
+.thread[data-style='transcript'] .me .bubble::before { content: 'You  '; font-weight: 650; color: var(--accent); font-size: 0.85em; }
+
+/* ---- log (v2 default, "bare"): mono gutter with who/when, text-first, no bubbles ---- */
+.thread[data-style='log'] .lane, .thread[data-style='log'] .me .lane { flex-direction: row; gap: 16px; }
+.thread[data-style='log'] .gut { display: flex; flex-direction: column; align-items: flex-end; width: 56px; flex: none; padding-top: 3px; font: 500 11px/1.5 var(--mono); color: var(--fg-3); }
+.thread[data-style='log'] .gut b { font-weight: 600; color: var(--acc2, var(--accent)); }
+.thread[data-style='log'] .me .gut b { color: var(--accent); }
+.thread[data-style='log'] .gut time { font-size: 10.5px; opacity: 0.8; }
+.thread[data-style='log'] .col, .thread[data-style='log'] .me .col { align-items: flex-start; max-width: 100%; flex: 1; }
+.thread[data-style='log'] .me .bubble { color: var(--fg-2); }
+.thread[data-style='log'] .avcol, .thread[data-style='log'] .name { display: none; }
+.thread[data-style='log'] .msg.first { margin-top: 22px; }
+.thread[data-style='log'] .tag { margin-left: 0; font-family: var(--mono); font-weight: 500; }
+.thread[data-style='log'] :is(.think, .tools) { font-family: var(--mono); }
+@media (max-width: 720px) {
+  .thread[data-style='log'] .lane, .thread[data-style='log'] .me .lane { flex-direction: column; gap: 2px; }
+  .thread[data-style='log'] .gut { flex-direction: row; align-items: baseline; gap: 8px; width: auto; padding: 0; }
+  .thread[data-style='log'] .msg:not(.first) .gut { display: none; }
+}

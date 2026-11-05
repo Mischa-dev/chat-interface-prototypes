@@ -1,0 +1,34 @@
+/* Shared widget atoms. Widgets are text-first: mono labels, hairlines, small type. */
+.w { height: 100%; min-height: 0; display: flex; flex-direction: column; font-size: 13px; color: var(--fg); }
+.w-title { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; flex: none; font: 500 11px var(--mono); color: var(--fg-3); text-transform: lowercase; border-bottom: 1px solid var(--line); }
+.w-title .sp { flex: 1; }
+.w-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.w-kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font: 12px/1.55 var(--mono); }
+.w-kv > :nth-child(odd) { color: var(--fg-3); }
+.w-kv > :nth-child(even) { color: var(--fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-meter { height: 3px; border-radius: 2px; background: var(--hl-2); overflow: hidden; }
+.w-meter > i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width var(--t3) var(--ease-out); }
+.w-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: max(3px, calc(var(--r) * 0.35)); font: 500 11.5px var(--mono); color: var(--fg-2); border: 1px solid var(--line); transition: background var(--t1), color var(--t1), border-color var(--t1); }
+.w-btn:hover { background: var(--hl); color: var(--fg); border-color: var(--line-2); }
+.w-btn.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.w-row { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 4px 6px; border-radius: max(3px, calc(var(--r) * 0.35)); transition: background var(--t1); }
+.w-row:hover { background: var(--hl); }
+.w-mono { font-family: var(--mono); }
+.w-dim { color: var(--fg-3); }
+.w-acc { color: var(--accent); }
+.w-empty { height: 100%; display: grid; place-items: center; text-align: center; font: 12px var(--mono); color: var(--fg-3); padding: 12px; }
+@media (pointer: coarse) { .w-btn { height: 36px; } .w-row { min-height: 40px; } }
+
+/* frames on groups (split nodes): same materials as widget frames */
+.sframe { border-radius: var(--tile-r); overflow: hidden; }
+.sframe[data-style='tile'] { background: rgb(var(--veil) / calc(0.74 * var(--fo, 1))); border: var(--tile-b) solid var(--line); backdrop-filter: blur(var(--tile-blur)); -webkit-backdrop-filter: blur(var(--tile-blur)); }
+.sframe[data-style='tile'].focus { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.sframe[data-style='panel'] { background: rgb(var(--veil) / calc(0.86 * var(--fo, 1))); border: var(--tile-b) solid var(--line-2); border-radius: 0; backdrop-filter: blur(var(--tile-blur)); -webkit-backdrop-filter: blur(var(--tile-blur)); }
+.sframe[data-style='glass'] { background: rgb(var(--veil) / calc(0.42 * var(--fo, 1))); border: 1px solid rgb(255 255 255 / 0.08); backdrop-filter: blur(calc(var(--tile-blur) + 10px)) saturate(1.4); -webkit-backdrop-filter: blur(calc(var(--tile-blur) + 10px)) saturate(1.4); border-radius: calc(var(--tile-r) + 4px); }
+.sframe[data-style='scrim'] { background: radial-gradient(120% 100% at 50% 50%, rgb(var(--veil) / 0.55), rgb(var(--veil) / 0.2) 70%, transparent); }
+.sframe > .cell + .cell { border-top: 0; }
+.sframe[data-style='panel'] > .cell:not(:first-child) { border-top: 1px solid var(--line); }
+
+/* light palettes over a bright scene: bare chrome gets its own quiet backing so it never washes out */
+.app[data-mode='light'] .frame[data-type='status'][data-style='none'] { background: rgb(var(--veil) / 0.86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.app[data-mode='light'] .frame[data-style='none']:is([data-type='clock'], [data-type='quote'], [data-type='weather']) { text-shadow: 0 0 14px rgb(var(--veil) / 0.95), 0 0 3px rgb(var(--veil) / 0.9); }
