@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { body } from '$lib/server/http';
 import { sql } from '$lib/server/db';
 import { snapshot } from '$lib/server/conversations';
-import { stopConversation } from '$lib/server/runs';
+import { stop } from '$lib/server/runs';
 import { publish } from '$lib/server/bus';
 
 export const GET = async ({ locals, params }) => {
@@ -32,7 +32,7 @@ export const PATCH = async ({ locals, params, request }) => {
 
 /** soft delete (undo = POST …/restore); stops its reply and drops its queue */
 export const DELETE = async ({ locals, params }) => {
-  await stopConversation(locals.p, params.id);
+  await stop(locals.p, params.id);
   const r = await sql`update conversations set deleted_at = now() where id = ${params.id} and workspace_id = ${locals.p.workspaceId} and deleted_at is null returning id`;
   if (!r.length) error(404, 'Conversation not found');
   await sql`delete from pending_inputs where conversation_id = ${params.id} and workspace_id = ${locals.p.workspaceId}`;

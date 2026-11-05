@@ -47,18 +47,24 @@ export const openai: Adapter = {
       { signal }
     );
     let final: OpenAI.Responses.Response | null = null;
+    let refusal = '';
     for await (const ev of stream) {
       if (ev.type === 'response.output_text.delta') yield { type: 'text', delta: ev.delta };
+      else if (ev.type === 'response.refusal.delta') { refusal += ev.delta; yield { type: 'text', delta: ev.delta }; }
       else if (ev.type === 'response.reasoning_summary_text.delta') yield { type: 'thinking', delta: ev.delta };
       else if (ev.type === 'response.completed' || ev.type === 'response.incomplete') final = ev.response;
       else if (ev.type === 'response.failed') throw new Error(ev.response.error?.message ?? 'OpenAI response failed');
     }
-    const u = final?.usage;
+    // a stream that just stops without a terminal response is a failure, not a finished answer
+    if (!final) throw new Error('OpenAI stream ended before the response completed');
+    const u = final.usage;
+    const refusedInOutput = final.output?.some((o) => o.type === 'message' && o.content?.some((c) => c.type === 'refusal'));
     yield {
       type: 'done',
-      stop: final?.status === 'incomplete' ? (final.incomplete_details?.reason ?? 'incomplete') : 'end_turn',
+      stop: final.status === 'incomplete' ? (final.incomplete_details?.reason ?? 'incomplete') : refusal || refusedInOutput ? 'refusal' : 'end_turn',
+      refusal: refusal || refusedInOutput ? 'The model declined this request.' : undefined,
       usage: { input: u?.input_tokens, output: u?.output_tokens, cacheRead: u?.input_tokens_details?.cached_tokens, reasoning: u?.output_tokens_details?.reasoning_tokens },
-      native: final ? { kind: 'openai', content: final.output } : null
+      native: { kind: 'openai', content: final.output }
     };
   }
 };

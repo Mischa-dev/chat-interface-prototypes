@@ -1,10 +1,18 @@
 /* Server-owned runs (docs/PLAN-v3.md §2, §4).
- * - One foreground reply per conversation (row lock + unique index on running runs).
- * - Config is frozen when a message is accepted, stored on the run / pending input.
- * - Partial output is flushed every ~400ms, only while the run is still `running`, so a stopped or
- *   superseded run can never be overwritten by late chunks.
- * - Runs live in this process, independent of any HTTP request: closing the phone never stops one.
- * - Requests carry a client request id: retries return the original instead of sending twice. */
+ *
+ * Invariants:
+ *  - Every state change of a conversation (accept, start, flush, finish, fail, cancel, drain,
+ *    regenerate, edit) happens inside a transaction that first locks the conversation row.
+ *    Under READ COMMITTED each later statement sees what earlier lock holders committed, so a
+ *    flush that waited behind a stop re-checks the run and writes nothing.
+ *  - One foreground run per conversation (also enforced by a unique index).
+ *  - Client request ids live in one ledger (`requests`): a retry, even concurrent, returns the
+ *    original result instead of acting twice, for both immediate and queued delivery.
+ *  - Queue items are claimed with DELETE … RETURNING: only the claimer may deliver one.
+ *  - Config is frozen at acceptance and stored on the run / queued input.
+ *  - Runs live in this process, independent of any request: closing the phone never stops one.
+ *  - A live run is registered synchronously when launched; cancelling it is effective whether it
+ *    hasn't started streaming yet, is mid-stream, or is about to finish. */
 import { error } from '@sveltejs/kit';
 import { sql, type Tx } from './db';
 import { publish } from './bus';
@@ -14,16 +22,32 @@ import { adapterFor, type ConnectionKind, type Effort, type HistoryTurn, type Us
 import { getConversation, toMsg, type MsgRow } from './conversations';
 import { providerError, logFields } from './providers/errors';
 import type { Principal } from './auth';
+import { env } from '$env/dynamic/private';
 
 export type SendMode = 'send' | 'steer' | 'queue' | 'interrupt';
 export interface SendBody { requestId: string; text: string; mode?: SendMode; modelId?: string; effort?: Effort; persona?: { agentId: string; system: string } }
 export interface RunConfig { modelRef: string; connectionId: string; kind: ConnectionKind; model: string; effort: Effort; system?: string; author: string; maxTokens: number }
 
-interface Live { workspaceId: string; conversationId: string; msgId: string; ac: AbortController; text: string; thinking: string; state: 'thinking' | 'streaming' }
-const live = new Map<string, Live>(); // runId → live state
-
 const MAX_TEXT = 100_000;
+const MAX_ACTIVE_RUNS = Number(env.NOOK_MAX_ACTIVE_RUNS) || 6; // per workspace
+const MAX_QUEUE = 20; // per conversation
+const MAX_RUN_MS = (Number(env.NOOK_MAX_RUN_MINUTES) || 15) * 60_000;
+const HISTORY_MESSAGES = 400;
+const HISTORY_CHARS = 600_000; // ~150k tokens of portable text
+const FLUSH_MS = 400;
 const EFFORTS = new Set(['low', 'medium', 'high', 'max']);
+const LENGTH_STOPS = new Set(['max_tokens', 'max_output_tokens', 'length', 'incomplete']);
+
+interface Live {
+  workspaceId: string; conversationId: string; runId: string; msgId: string; cfg: RunConfig;
+  ac: AbortController; text: string; thinking: string; state: 'thinking' | 'streaming';
+  /** set once a cancel/interrupt/shutdown committed: the executor must not write or publish */
+  cancelled: boolean; timedOut: boolean; flushing: Promise<void>;
+}
+const live = new Map<string, Live>(); // runId → live state
+let shuttingDown = false;
+
+// ---- helpers ------------------------------------------------------------------------------
 
 function check(body: SendBody) {
   if (typeof body?.requestId !== 'string' || !/^[\w-]{6,100}$/.test(body.requestId)) error(400, 'requestId required');
@@ -45,169 +69,299 @@ async function freeze(p: Principal, kind: string, body: Pick<SendBody, 'modelId'
   };
 }
 
-/** inside a transaction holding the conversation lock: create the run + the empty assistant message */
-async function createRun(tx: Tx, p: Principal, convId: string, inputMsgId: string | null, cfg: RunConfig) {
+type ConvLock = { id: string; kind: string; title: string; queue_paused: boolean };
+async function lockConversation(tx: Tx, workspaceId: string, convId: string, mustExist = true): Promise<ConvLock | null> {
+  const [c] = await tx<ConvLock[]>`
+    select id, kind, title, queue_paused from conversations where id = ${convId} and workspace_id = ${workspaceId} and deleted_at is null for update`;
+  if (!c && mustExist) error(404, 'Conversation not found');
+  return c ?? null;
+}
+
+/** claim a request id; returns the earlier result if this id was already used */
+async function claimRequest(tx: Tx, workspaceId: string, requestId: string, kind: string, convId: string): Promise<unknown | null> {
+  const mine = await tx`insert into requests (workspace_id, request_id, kind, conversation_id) values (${workspaceId}, ${requestId}, ${kind}, ${convId})
+    on conflict do nothing returning request_id`;
+  if (mine.length) return null;
+  const [r] = await tx<{ result: unknown; kind: string }[]>`select result, kind from requests where workspace_id = ${workspaceId} and request_id = ${requestId}`;
+  if (r && r.kind !== kind) error(409, 'That request id was already used for something else');
+  return r?.result ?? { status: 'duplicate' };
+}
+const recordResult = (tx: Tx, workspaceId: string, requestId: string, result: unknown) =>
+  tx`update requests set result = ${tx.json(result as never)} where workspace_id = ${workspaceId} and request_id = ${requestId}`;
+
+async function assertCapacity(tx: Tx, workspaceId: string) {
+  const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from runs where workspace_id = ${workspaceId} and status = 'running'`;
+  if (n >= MAX_ACTIVE_RUNS) error(429, `Too many replies running at once (${n}). Wait for one to finish.`);
+}
+
+async function createRun(tx: Tx, workspaceId: string, convId: string, inputMsgId: string | null, cfg: RunConfig) {
   const runId = newId('run'), msgId = newId('m');
   await tx`insert into runs (id, workspace_id, conversation_id, status, config, input_message_id, output_message_id)
-    values (${runId}, ${p.workspaceId}, ${convId}, 'running', ${tx.json(cfg as never)}, ${inputMsgId}, ${msgId})`;
+    values (${runId}, ${workspaceId}, ${convId}, 'running', ${tx.json(cfg as never)}, ${inputMsgId}, ${msgId})`;
   const [m] = await tx<MsgRow[]>`insert into messages (id, workspace_id, conversation_id, role, author, state, model_id, run_id)
-    values (${msgId}, ${p.workspaceId}, ${convId}, 'assistant', ${cfg.author}, 'thinking', ${cfg.modelRef}, ${runId}) returning *`;
+    values (${msgId}, ${workspaceId}, ${convId}, 'assistant', ${cfg.author}, 'thinking', ${cfg.modelRef}, ${runId}) returning *`;
   return { runId, msg: m };
 }
 
-async function lockConversation(tx: Tx, p: Principal, convId: string) {
-  const [c] = await tx<{ id: string; kind: string; title: string }[]>`
-    select id, kind, title from conversations where id = ${convId} and workspace_id = ${p.workspaceId} and deleted_at is null for update`;
-  if (!c) error(404, 'Conversation not found');
-  return c;
+type Cancelled = { runId: string; convId: string; workspaceId: string; m: MsgRow };
+/** inside a conversation-locked tx: cancel the running run, keeping its partial text */
+async function cancelInTx(tx: Tx, workspaceId: string, runId: string): Promise<Cancelled | null> {
+  const [r] = await tx<{ conversation_id: string; output_message_id: string }[]>`
+    update runs set status = 'cancelled', stop_reason = 'cancelled', finished_at = now()
+    where id = ${runId} and workspace_id = ${workspaceId} and status = 'running' returning conversation_id, output_message_id`;
+  if (!r) return null;
+  const L = live.get(runId);
+  const text = L ? L.text : null, thinking = L ? L.thinking || null : null;
+  const [m] = await tx<MsgRow[]>`update messages set
+      text = coalesce(${text}, text), thinking = coalesce(${thinking}, thinking), state = 'stopped', updated_at = now(),
+      superseded_at = case when coalesce(${text}, text) = '' and coalesce(${thinking}, thinking) is null then now() else null end
+    where id = ${r.output_message_id} returning *`;
+  return { runId, convId: r.conversation_id, workspaceId, m };
+}
+/** after the cancel committed: stop the executor and tell clients */
+function afterCancel(c: Cancelled | null) {
+  if (!c) return;
+  const L = live.get(c.runId);
+  if (L) { L.cancelled = true; L.ac.abort(); }
+  if (c.m.superseded_at) publish(c.workspaceId, { type: 'message.removed', conversationId: c.convId, messageId: c.m.id });
+  else publish(c.workspaceId, { type: 'message.upsert', conversationId: c.convId, message: toMsg(c.m) });
+  publish(c.workspaceId, { type: 'run.finished', conversationId: c.convId, runId: c.runId, status: 'cancelled' });
+}
+
+async function runningRun(tx: Tx, convId: string) {
+  const [r] = await tx<{ id: string }[]>`select id from runs where conversation_id = ${convId} and status = 'running'`;
+  return r?.id ?? null;
 }
 
 const titleFrom = (t: string) => { const s = t.trim().replace(/\s+/g, ' '); return s.length > 40 ? s.slice(0, 38).trimEnd() + '…' : s || 'New chat'; };
 
-/** accept a message: start a reply now, or queue it behind the running one */
+// ---- accept ---------------------------------------------------------------------------------
+
+/** accept a message: start a reply now, interrupt the running one, or queue behind it */
 export async function accept(p: Principal, convId: string, body: SendBody) {
   check(body);
-  const dupe = await sql<MsgRow[]>`select * from messages where workspace_id = ${p.workspaceId} and request_id = ${body.requestId}`;
-  if (dupe.length) return { status: 'duplicate' as const, message: toMsg(dupe[0]) };
-  const dupeQ = await sql`select id from pending_inputs where workspace_id = ${p.workspaceId} and request_id = ${body.requestId}`;
-  if (dupeQ.length) return { status: 'duplicate' as const, queuedId: dupeQ[0].id as string };
-
+  if (shuttingDown) error(503, 'Restarting: try again in a moment');
   const conv = await getConversation(p, convId);
   if (!conv) error(404, 'Conversation not found');
   const cfg = await freeze(p, conv.kind, body);
   const mode: SendMode = body.mode ?? 'send';
-  if (mode === 'interrupt') await stopConversation(p, convId, { drain: false });
 
   const res = await sql.begin(async (tx) => {
-    const c = await lockConversation(tx, p, convId);
-    const busy = await tx`select id from runs where conversation_id = ${convId} and status = 'running'`;
-    // busy: queue behind the running reply (steering lands in a later step; it queues for now).
-    // idle: send now, even if a stop paused older queued items (they wait for "send now" or the next reply)
-    if (busy.length) {
+    const prior = await claimRequest(tx, p.workspaceId, body.requestId, 'send', convId);
+    if (prior) return { kind: 'duplicate' as const, result: prior };
+    const c = (await lockConversation(tx, p.workspaceId, convId))!;
+    const running = await runningRun(tx, convId);
+    let cancelled: Cancelled | null = null;
+    if (running && mode === 'interrupt') cancelled = await cancelInTx(tx, p.workspaceId, running);
+    else if (running) {
+      // busy: queue behind the running reply (steering lands in a later step; it queues for now)
+      const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from pending_inputs where conversation_id = ${convId}`;
+      if (n >= MAX_QUEUE) error(429, `The queue is full (${MAX_QUEUE}).`);
       const id = newId('q');
       await tx`insert into pending_inputs (id, workspace_id, conversation_id, request_id, text, reason, config)
         values (${id}, ${p.workspaceId}, ${convId}, ${body.requestId}, ${body.text}, 'queued', ${tx.json(cfg as never)})`;
-      return { kind: 'queued' as const };
+      const result = { status: 'queued', queuedId: id };
+      await recordResult(tx, p.workspaceId, body.requestId, result);
+      return { kind: 'queued' as const, result };
     }
+    // idle (or just interrupted): send now. A stop may have paused older queued items; sending
+    // something new resumes the queue after this reply.
+    await assertCapacity(tx, p.workspaceId);
     const userId = newId('m');
     const [um] = await tx<MsgRow[]>`insert into messages (id, workspace_id, conversation_id, role, author, text, request_id)
       values (${userId}, ${p.workspaceId}, ${convId}, 'user', 'me', ${body.text}, ${body.requestId}) returning *`;
-    const run = await createRun(tx, p, convId, userId, cfg);
-    const newTitle = c.title === 'New chat' && conv.kind === 'chat' ? titleFrom(body.text) : null;
-    await tx`update conversations set updated_at = now(), title = coalesce(${newTitle}, title) where id = ${convId}`;
-    return { kind: 'started' as const, user: um, run, title: newTitle };
+    const run = await createRun(tx, p.workspaceId, convId, userId, cfg);
+    const newTitle = c.title === 'New chat' && c.kind === 'chat' ? titleFrom(body.text) : null;
+    await tx`update conversations set updated_at = now(), queue_paused = false, title = coalesce(${newTitle}, title) where id = ${convId}`;
+    const result = { status: 'started', message: toMsg(um), runId: run.runId };
+    await recordResult(tx, p.workspaceId, body.requestId, result);
+    return { kind: 'started' as const, result, user: um, run, title: newTitle, cancelled };
   });
 
-  if (res.kind === 'queued') { await publishQueue(p.workspaceId, convId); return { status: 'queued' as const }; }
+  if (res.kind === 'duplicate') return res.result;
+  if (res.kind === 'queued') { await publishQueue(p.workspaceId, convId); return res.result; }
+  afterCancel(res.cancelled);
   if (res.title) publish(p.workspaceId, { type: 'conversation.patch', conversationId: convId, patch: { title: res.title, updatedAt: Date.now() } });
   publish(p.workspaceId, { type: 'message.upsert', conversationId: convId, message: toMsg(res.user) });
   launch(p.workspaceId, convId, res.run.runId, res.run.msg, cfg);
-  return { status: 'started' as const, message: toMsg(res.user), runId: res.run.runId };
+  return res.result;
 }
 
+// ---- execute --------------------------------------------------------------------------------
+
+/** register synchronously (so a cancel can always find it), then stream in the background */
 function launch(workspaceId: string, convId: string, runId: string, msg: MsgRow, cfg: RunConfig) {
+  const L: Live = { workspaceId, conversationId: convId, runId, msgId: msg.id, cfg, ac: new AbortController(), text: '', thinking: '', state: 'thinking', cancelled: false, timedOut: false, flushing: Promise.resolve() };
+  live.set(runId, L);
   publish(workspaceId, { type: 'message.upsert', conversationId: convId, message: toMsg(msg) });
   publish(workspaceId, { type: 'run.started', conversationId: convId, run: { id: runId, msgId: msg.id, who: cfg.author, model: cfg.modelRef } });
-  void execute(workspaceId, convId, runId, msg.id, cfg);
+  void execute(L);
 }
 
 async function history(convId: string, beforeMsgId: string): Promise<HistoryTurn[]> {
   const rows = await sql<{ role: 'user' | 'assistant'; text: string; state: string; native: HistoryTurn['native'] }[]>`
-    select role, text, state, native from messages
-    where conversation_id = ${convId} and superseded_at is null and role in ('user', 'assistant')
-      and seq < (select seq from messages where id = ${beforeMsgId})
-    order by seq`;
+    select role, text, state, native from (
+      select role, text, state, native, seq from messages
+      where conversation_id = ${convId} and superseded_at is null and role in ('user', 'assistant')
+        and seq < (select seq from messages where id = ${beforeMsgId})
+      order by seq desc limit ${HISTORY_MESSAGES}
+    ) recent order by seq`;
+  // keep the newest turns within a character budget (the oldest drop off first)
+  let budget = HISTORY_CHARS;
+  const kept: (typeof rows)[number][] = [];
+  for (let i = rows.length - 1; i >= 0; i--) {
+    budget -= rows[i].text.length + JSON.stringify(rows[i].native ?? '').length;
+    if (budget < 0 && kept.length) break;
+    kept.unshift(rows[i]);
+  }
   // native content replays only for complete replies; a stopped reply goes back as plain text
-  return rows.filter((r) => r.text || r.native).map((r) => ({ role: r.role, text: r.text, native: r.state === 'done' ? r.native : null }));
+  return kept.filter((r) => r.text || r.native).map((r) => ({ role: r.role, text: r.text, native: r.state === 'done' ? r.native : null }));
 }
 
-async function execute(workspaceId: string, convId: string, runId: string, msgId: string, cfg: RunConfig) {
-  const L: Live = { workspaceId, conversationId: convId, msgId, ac: new AbortController(), text: '', thinking: '', state: 'thinking' };
-  live.set(runId, L);
+/** write partial text under the conversation lock, only while the run is still running.
+ * Flushes are chained so an older write can never overtake a newer one. */
+function flush(L: Live, force = false) {
+  L.flushing = L.flushing.then(async () => {
+    if (L.cancelled) return;
+    const text = L.text, thinking = L.thinking || null, state = L.state;
+    await sql.begin(async (tx) => {
+      await tx`select 1 from conversations where id = ${L.conversationId} for update`;
+      await tx`update messages set text = ${text}, thinking = ${thinking}, state = ${state}, updated_at = now()
+        where id = ${L.msgId} and exists (select 1 from runs where id = ${L.runId} and status = 'running')`;
+    });
+  }).catch((e) => { if (force) throw e; });
+  return L.flushing;
+}
+
+async function execute(L: Live) {
+  const { workspaceId, conversationId: convId, runId, msgId, cfg } = L;
   let dirty = false;
-  const flush = async () => {
-    if (!dirty) return;
-    dirty = false;
-    await sql`update messages m set text = ${L.text}, thinking = ${L.thinking || null}, state = ${L.state}, updated_at = now()
-      from runs r where m.id = ${msgId} and r.id = ${runId} and r.status = 'running'`;
-  };
-  const timer = setInterval(() => { flush().catch(() => {}); }, 400);
-  let outcome: 'completed' | 'failed' | 'aborted' = 'failed';
+  const timer = setInterval(() => { if (dirty) { dirty = false; void flush(L); } }, FLUSH_MS);
+  const deadline = setTimeout(() => { L.timedOut = true; L.ac.abort(new Error('timeout')); }, MAX_RUN_MS);
+  let drainAfter = false;
   try {
+    // cancelled between commit and here? then never call the provider
+    const [st] = await sql<{ status: string }[]>`select status from runs where id = ${runId}`;
+    if (st?.status !== 'running' || L.cancelled) return;
     const [conn] = await sql<ConnRow[]>`select * from connections where id = ${cfg.connectionId} and workspace_id = ${workspaceId}`;
     if (!conn) throw new Error('This model’s connection was removed.');
     const turns = await history(convId, msgId);
     const stream = adapterFor(cfg.kind).generate(credentialsFor(conn), { model: cfg.model, system: cfg.system, history: turns, effort: cfg.effort, maxTokens: cfg.maxTokens }, L.ac.signal);
     let done: { stop: string; usage: Usage; native: unknown; refusal?: string } | null = null;
     for await (const ev of stream) {
-      if (L.ac.signal.aborted) break;
+      if (L.cancelled || L.ac.signal.aborted) break;
       if (ev.type === 'thinking') {
         L.thinking += ev.delta; dirty = true;
-        publish(workspaceId, { type: 'delta', conversationId: convId, messageId: msgId, thinking: ev.delta, tlen: L.thinking.length });
+        publish(workspaceId, { type: 'delta', conversationId: convId, runId, messageId: msgId, thinking: ev.delta, tlen: L.thinking.length });
       } else if (ev.type === 'text') {
         if (L.state === 'thinking') L.state = 'streaming';
         L.text += ev.delta; dirty = true;
-        publish(workspaceId, { type: 'delta', conversationId: convId, messageId: msgId, text: ev.delta, len: L.text.length, state: L.state });
+        publish(workspaceId, { type: 'delta', conversationId: convId, runId, messageId: msgId, text: ev.delta, len: L.text.length, state: L.state });
       } else if (ev.type === 'done') done = ev;
     }
-    if (L.ac.signal.aborted) { outcome = 'aborted'; return; }
+    if (L.cancelled) return;
+    if (L.ac.signal.aborted) throw new Error(L.timedOut ? 'timeout' : 'aborted');
+    if (!done) throw new Error('The reply ended unexpectedly (no completion from the provider).');
     clearInterval(timer);
+    await L.flushing;
+    const note = done.refusal ?? (LENGTH_STOPS.has(done.stop) ? 'Cut off at the length limit.' : null);
     const fin = await sql.begin(async (tx) => {
-      const ok = await tx`update runs set status = 'completed', usage = ${tx.json((done?.usage ?? {}) as never)}, finished_at = now() where id = ${runId} and status = 'running' returning id`;
-      if (!ok.length) return null; // stopped/superseded meanwhile: leave it alone
+      await lockConversation(tx, workspaceId, convId, false);
+      const ok = await tx`update runs set status = 'completed', stop_reason = ${done!.stop}, usage = ${tx.json((done!.usage ?? {}) as never)}, finished_at = now()
+        where id = ${runId} and status = 'running' returning id`;
+      if (!ok.length) return null; // cancelled meanwhile: leave it alone
       const [m] = await tx<MsgRow[]>`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'done',
-        native = ${done?.native ? tx.json(done.native as never) : null}, usage = ${tx.json((done?.usage ?? {}) as never)},
-        error = ${done?.refusal ?? null}, updated_at = now() where id = ${msgId} returning *`;
+        native = ${done!.native ? tx.json(done!.native as never) : null}, usage = ${tx.json((done!.usage ?? {}) as never)},
+        error = ${note}, updated_at = now() where id = ${msgId} returning *`;
       await tx`update conversations set updated_at = now() where id = ${convId}`;
       return m;
     });
-    if (fin) { outcome = 'completed'; publish(workspaceId, { type: 'run.finished', conversationId: convId, runId, status: 'completed', message: toMsg(fin) }); }
+    if (fin) { drainAfter = true; publish(workspaceId, { type: 'run.finished', conversationId: convId, runId, status: 'completed', message: toMsg(fin) }); }
   } catch (e) {
-    if (L.ac.signal.aborted) { outcome = 'aborted'; return; }
-    const msg = errorText(e);
-    console.error(`nook: run ${runId} failed`, JSON.stringify(logFields(e)));
+    if (L.cancelled) return;
+    const msg = L.timedOut ? `Stopped after ${Math.round(MAX_RUN_MS / 60_000)} minutes (time limit).` : providerError(e);
+    console.error(`nook: run ${runId} failed`, JSON.stringify({ ...logFields(e), timedOut: L.timedOut }));
+    clearInterval(timer);
+    await L.flushing.catch(() => {});
     const fin = await sql.begin(async (tx) => {
-      const ok = await tx`update runs set status = 'failed', error = ${msg}, finished_at = now() where id = ${runId} and status = 'running' returning id`;
+      await lockConversation(tx, workspaceId, convId, false);
+      const ok = await tx`update runs set status = 'failed', stop_reason = ${L.timedOut ? 'timeout' : 'error'}, error = ${msg}, finished_at = now()
+        where id = ${runId} and status = 'running' returning id`;
       if (!ok.length) return null;
       const [m] = await tx<MsgRow[]>`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped', error = ${msg}, updated_at = now() where id = ${msgId} returning *`;
       return m;
     }).catch(() => null);
-    if (fin) publish(workspaceId, { type: 'run.finished', conversationId: convId, runId, status: 'failed', message: toMsg(fin) });
+    if (fin) { drainAfter = true; publish(workspaceId, { type: 'run.finished', conversationId: convId, runId, status: 'failed', message: toMsg(fin) }); }
   } finally {
     clearInterval(timer);
+    clearTimeout(deadline);
     live.delete(runId);
-    // a stop pauses the queue (docs/PLAN-v3.md §4); a finished or failed reply lets it continue
-    if (outcome !== 'aborted') void drain(workspaceId, convId).catch((e) => console.error('nook: drain failed', e));
+    // a finished or failed reply lets the queue continue (unless a stop paused it)
+    if (drainAfter && !shuttingDown) void drain(workspaceId, convId).catch((e) => console.error('nook: drain failed', (e as Error).message));
   }
 }
 
-const errorText = (e: unknown) => providerError(e);
+// ---- queue ----------------------------------------------------------------------------------
 
-/** deliver the oldest queued input if the conversation is idle */
-export async function drain(workspaceId: string, convId: string, onlyId?: string) {
-  const p = { workspaceId } as Principal;
+type Pending = { id: string; text: string; request_id: string; config: RunConfig };
+
+/** deliver the oldest queued input if the conversation is idle and its queue isn't paused */
+export async function drain(workspaceId: string, convId: string) {
   const res = await sql.begin(async (tx) => {
-    const [c] = await tx`select id from conversations where id = ${convId} and workspace_id = ${workspaceId} and deleted_at is null for update`;
-    if (!c) return null;
-    const busy = await tx`select 1 from runs where conversation_id = ${convId} and status = 'running'`;
-    if (busy.length) return null;
-    const [q] = onlyId
-      ? await tx<{ id: string; text: string; request_id: string; config: RunConfig }[]>`select * from pending_inputs where id = ${onlyId} and conversation_id = ${convId}`
-      : await tx<{ id: string; text: string; request_id: string; config: RunConfig }[]>`select * from pending_inputs where conversation_id = ${convId} order by created_at limit 1`;
+    const c = await lockConversation(tx, workspaceId, convId, false);
+    if (!c || c.queue_paused) return null;
+    if (await runningRun(tx, convId)) return null;
+    const [q] = await tx<Pending[]>`delete from pending_inputs where id = (
+        select id from pending_inputs where conversation_id = ${convId} order by created_at limit 1
+      ) returning id, text, request_id, config`;
     if (!q) return null;
-    await tx`delete from pending_inputs where id = ${q.id}`;
-    const userId = newId('m');
-    const [um] = await tx<MsgRow[]>`insert into messages (id, workspace_id, conversation_id, role, author, text, request_id, delivery)
-      values (${userId}, ${workspaceId}, ${convId}, 'user', 'me', ${q.text}, ${q.request_id}, 'queued') returning *`;
-    const run = await createRun(tx, p, convId, userId, q.config);
-    await tx`update conversations set updated_at = now() where id = ${convId}`;
-    return { um, run, cfg: q.config };
+    return deliverInTx(tx, workspaceId, convId, q);
   });
   if (!res) return false;
-  await publishQueue(workspaceId, convId);
-  publish(workspaceId, { type: 'message.upsert', conversationId: convId, message: toMsg(res.um) });
   launch(workspaceId, convId, res.run.runId, res.run.msg, res.cfg);
+  publish(workspaceId, { type: 'message.upsert', conversationId: convId, message: toMsg(res.um) });
+  await publishQueue(workspaceId, convId);
   return true;
+}
+
+/** a claimed queue item becomes a delivered message + a run (inside the conversation lock) */
+async function deliverInTx(tx: Tx, workspaceId: string, convId: string, q: Pending) {
+  const userId = newId('m');
+  const [um] = await tx<MsgRow[]>`insert into messages (id, workspace_id, conversation_id, role, author, text, request_id, delivery)
+    values (${userId}, ${workspaceId}, ${convId}, 'user', 'me', ${q.text}, ${q.request_id}, 'queued') returning *`;
+  const run = await createRun(tx, workspaceId, convId, userId, q.config);
+  await tx`update conversations set updated_at = now() where id = ${convId}`;
+  await recordResult(tx, workspaceId, q.request_id, { status: 'started', message: toMsg(um), runId: run.runId });
+  return { um, run, cfg: q.config };
+}
+
+/** "send now" on a queued item: interrupt whatever runs and deliver exactly that item */
+export async function deliverNow(p: Principal, queueId: string) {
+  const res = await sql.begin(async (tx) => {
+    const [q0] = await tx<{ conversation_id: string }[]>`select conversation_id from pending_inputs where id = ${queueId} and workspace_id = ${p.workspaceId}`;
+    if (!q0) error(404, 'Queued message not found');
+    await lockConversation(tx, p.workspaceId, q0.conversation_id);
+    const [q] = await tx<Pending[]>`delete from pending_inputs where id = ${queueId} returning id, text, request_id, config`;
+    if (!q) error(404, 'Queued message was already delivered or removed');
+    const running = await runningRun(tx, q0.conversation_id);
+    const cancelled = running ? await cancelInTx(tx, p.workspaceId, running) : null;
+    await tx`update conversations set queue_paused = false where id = ${q0.conversation_id}`;
+    return { convId: q0.conversation_id, cancelled, ...(await deliverInTx(tx, p.workspaceId, q0.conversation_id, q)) };
+  });
+  afterCancel(res.cancelled);
+  launch(p.workspaceId, res.convId, res.run.runId, res.run.msg, res.cfg);
+  publish(p.workspaceId, { type: 'message.upsert', conversationId: res.convId, message: toMsg(res.um) });
+  await publishQueue(p.workspaceId, res.convId);
+  return { ok: true };
+}
+
+/** remove a queued item (only if it hasn't been claimed for delivery) */
+export async function unqueue(p: Principal, queueId: string) {
+  const [q] = await sql<{ conversation_id: string; text: string }[]>`
+    delete from pending_inputs where id = ${queueId} and workspace_id = ${p.workspaceId} returning conversation_id, text`;
+  if (!q) error(404, 'Queued message was already delivered or removed');
+  await publishQueue(p.workspaceId, q.conversation_id);
+  return { text: q.text };
 }
 
 export async function publishQueue(workspaceId: string, convId: string) {
@@ -216,90 +370,137 @@ export async function publishQueue(workspaceId: string, convId: string) {
   publish(workspaceId, { type: 'queue', conversationId: convId, queue: q.map((x) => ({ id: x.id, text: x.text, attachments: [], reason: x.reason, over: { effort: x.config.effort } })) });
 }
 
-/** stop a run: abort the stream, keep partial text marked stopped (an empty reply is hidden) */
-export async function stopRun(p: Principal, runId: string) {
-  const L = live.get(runId);
-  const text = L?.text, thinking = L?.thinking;
-  const fin = await sql.begin(async (tx) => {
-    const [r] = await tx<{ conversation_id: string; output_message_id: string }[]>`
-      update runs set status = 'cancelled', finished_at = now() where id = ${runId} and workspace_id = ${p.workspaceId} and status = 'running'
-      returning conversation_id, output_message_id`;
-    if (!r) return null;
-    const [m] = await tx<MsgRow[]>`update messages set
-        text = coalesce(${text ?? null}, text), thinking = coalesce(${thinking || null}, thinking), state = 'stopped', updated_at = now(),
-        superseded_at = case when coalesce(${text ?? null}, text) = '' and coalesce(${thinking || null}, thinking) is null then now() else null end
-      where id = ${r.output_message_id} returning *`;
-    return { convId: r.conversation_id, m };
+// ---- stop -----------------------------------------------------------------------------------
+
+/** stop: cancel the running reply (or the given run, if it's still the running one) and pause the
+ * queue. If that run already finished, this still pauses the queue: that was the user's intent. */
+export async function stop(p: Principal, convId: string, runId?: string) {
+  const res = await sql.begin(async (tx) => {
+    const c = await lockConversation(tx, p.workspaceId, convId, false);
+    if (!c) return null;
+    await tx`update conversations set queue_paused = true where id = ${convId}`;
+    const running = await runningRun(tx, convId);
+    if (!running || (runId && running !== runId)) return null;
+    return cancelInTx(tx, p.workspaceId, running);
   });
-  if (!fin) return false;
-  // abort after the cancel is committed: any chunk arriving in between fails the status check
-  L?.ac.abort();
-  live.delete(runId);
-  if (fin.m.superseded_at) publish(p.workspaceId, { type: 'message.removed', conversationId: fin.convId, messageId: fin.m.id });
-  else publish(p.workspaceId, { type: 'message.upsert', conversationId: fin.convId, message: toMsg(fin.m) });
-  publish(p.workspaceId, { type: 'run.finished', conversationId: fin.convId, runId, status: 'cancelled' });
-  return true;
+  afterCancel(res);
+  return { stopped: !!res };
 }
 
-export async function stopConversation(p: Principal, convId: string, o: { drain: boolean } = { drain: false }) {
-  const runs = await sql<{ id: string }[]>`select id from runs where conversation_id = ${convId} and workspace_id = ${p.workspaceId} and status = 'running'`;
-  for (const r of runs) await stopRun(p, r.id);
-  if (o.drain) await drain(p.workspaceId, convId);
-}
+// ---- regenerate / edit ----------------------------------------------------------------------
 
-/** retry / regenerate an assistant reply: hide it and answer the same input again with the same frozen config */
-export async function regenerate(p: Principal, messageId: string, body: { modelId?: string; effort?: Effort; persona?: SendBody['persona'] }) {
+/** retry / regenerate an assistant reply: hide it and everything after, answer the same input again */
+export async function regenerate(p: Principal, messageId: string, body: { requestId: string; modelId?: string; effort?: Effort; persona?: SendBody['persona'] }) {
+  if (!/^[\w-]{6,100}$/.test(body.requestId ?? '')) error(400, 'requestId required');
   const [m] = await sql<(MsgRow & { kind: string })[]>`select m.*, c.kind from messages m join conversations c on c.id = m.conversation_id
     where m.id = ${messageId} and m.workspace_id = ${p.workspaceId} and m.role = 'assistant'`;
   if (!m) error(404, 'Message not found');
-  await stopConversation(p, m.conversation_id);
   const [old] = m.run_id ? await sql<{ config: RunConfig }[]>`select config from runs where id = ${m.run_id}` : [];
-  const cfg = body.modelId ? await freeze(p, m.kind, body) : old?.config ?? (await freeze(p, m.kind, body));
+  const cfg = body.modelId || !old ? await freeze(p, m.kind, body) : old.config;
   const res = await sql.begin(async (tx) => {
-    await lockConversation(tx, p, m.conversation_id);
-    if ((await tx`select 1 from runs where conversation_id = ${m.conversation_id} and status = 'running'`).length) error(409, 'A reply is already running');
-    // hide this reply and anything after it (append-only: nothing is rewritten)
+    const prior = await claimRequest(tx, p.workspaceId, body.requestId, 'regenerate', m.conversation_id);
+    if (prior) return { kind: 'duplicate' as const, result: prior };
+    await lockConversation(tx, p.workspaceId, m.conversation_id);
+    const [still] = await tx`select 1 from messages where id = ${messageId} and superseded_at is null`;
+    if (!still) error(409, 'That reply was already replaced');
+    const running = await runningRun(tx, m.conversation_id);
+    const cancelled = running ? await cancelInTx(tx, p.workspaceId, running) : null;
+    await assertCapacity(tx, p.workspaceId);
     const gone = await tx<{ id: string }[]>`update messages set superseded_at = now() where conversation_id = ${m.conversation_id} and seq >= ${m.seq} and superseded_at is null returning id`;
     const [input] = await tx<{ id: string }[]>`select id from messages where conversation_id = ${m.conversation_id} and role = 'user' and seq < ${m.seq} and superseded_at is null order by seq desc limit 1`;
-    const run = await createRun(tx, p, m.conversation_id, input?.id ?? null, cfg);
-    return { gone, run };
+    const run = await createRun(tx, p.workspaceId, m.conversation_id, input?.id ?? null, cfg);
+    await tx`update conversations set queue_paused = false where id = ${m.conversation_id}`;
+    const result = { status: 'started', runId: run.runId };
+    await recordResult(tx, p.workspaceId, body.requestId, result);
+    return { kind: 'started' as const, result, gone, run, cancelled };
   });
+  if (res.kind === 'duplicate') return res.result;
+  afterCancel(res.cancelled);
   for (const g of res.gone) publish(p.workspaceId, { type: 'message.removed', conversationId: m.conversation_id, messageId: g.id });
   launch(p.workspaceId, m.conversation_id, res.run.runId, res.run.msg, cfg);
-  return { runId: res.run.runId };
+  return res.result;
 }
 
 /** edit a user message: hide it and everything after, then send the edited text */
 export async function editMessage(p: Principal, messageId: string, body: SendBody) {
   check(body);
   const [m] = await sql<(MsgRow & { kind: string })[]>`select m.*, c.kind from messages m join conversations c on c.id = m.conversation_id
-    where m.id = ${messageId} and m.workspace_id = ${p.workspaceId} and m.role = 'user' and m.superseded_at is null`;
+    where m.id = ${messageId} and m.workspace_id = ${p.workspaceId} and m.role = 'user'`;
   if (!m) error(404, 'Message not found');
-  await stopConversation(p, m.conversation_id);
   const cfg = await freeze(p, m.kind, body);
   const res = await sql.begin(async (tx) => {
-    await lockConversation(tx, p, m.conversation_id);
+    const prior = await claimRequest(tx, p.workspaceId, body.requestId, 'edit', m.conversation_id);
+    if (prior) return { kind: 'duplicate' as const, result: prior };
+    await lockConversation(tx, p.workspaceId, m.conversation_id);
+    const [still] = await tx`select 1 from messages where id = ${messageId} and superseded_at is null`;
+    if (!still) error(409, 'That message was already replaced');
+    const running = await runningRun(tx, m.conversation_id);
+    const cancelled = running ? await cancelInTx(tx, p.workspaceId, running) : null;
+    await assertCapacity(tx, p.workspaceId);
     const gone = await tx<{ id: string }[]>`update messages set superseded_at = now() where conversation_id = ${m.conversation_id} and seq >= ${m.seq} and superseded_at is null returning id`;
     const [um] = await tx<MsgRow[]>`insert into messages (id, workspace_id, conversation_id, role, author, text, request_id, edited)
       values (${newId('m')}, ${p.workspaceId}, ${m.conversation_id}, 'user', 'me', ${body.text}, ${body.requestId}, true) returning *`;
-    const run = await createRun(tx, p, m.conversation_id, um.id, cfg);
-    return { gone, um, run };
+    const run = await createRun(tx, p.workspaceId, m.conversation_id, um.id, cfg);
+    await tx`update conversations set queue_paused = false where id = ${m.conversation_id}`;
+    const result = { status: 'started', message: toMsg(um), runId: run.runId };
+    await recordResult(tx, p.workspaceId, body.requestId, result);
+    return { kind: 'started' as const, result, gone, um, run, cancelled };
   });
+  if (res.kind === 'duplicate') return res.result;
+  afterCancel(res.cancelled);
   for (const g of res.gone) publish(p.workspaceId, { type: 'message.removed', conversationId: m.conversation_id, messageId: g.id });
   publish(p.workspaceId, { type: 'message.upsert', conversationId: m.conversation_id, message: toMsg(res.um) });
   launch(p.workspaceId, m.conversation_id, res.run.runId, res.run.msg, cfg);
-  return { message: toMsg(res.um), runId: res.run.runId };
+  return res.result;
 }
+
+/** delete (hide) a message; a running reply is cancelled first */
+export async function removeMessage(p: Principal, messageId: string) {
+  const res = await sql.begin(async (tx) => {
+    const [m0] = await tx<MsgRow[]>`select * from messages where id = ${messageId} and workspace_id = ${p.workspaceId}`;
+    if (!m0) error(404, 'Message not found');
+    await lockConversation(tx, p.workspaceId, m0.conversation_id, false);
+    const cancelled = m0.run_id ? await cancelInTx(tx, p.workspaceId, m0.run_id) : null;
+    await tx`update messages set superseded_at = coalesce(superseded_at, now()) where id = ${messageId}`;
+    return { convId: m0.conversation_id, cancelled };
+  });
+  afterCancel(res.cancelled);
+  publish(p.workspaceId, { type: 'message.removed', conversationId: res.convId, messageId });
+  return { ok: true };
+}
+
+// ---- lifecycle ------------------------------------------------------------------------------
 
 /** boot: anything that was running died with the old process; keep its partial text, mark it interrupted */
 export async function recoverInterrupted() {
   const rows = await sql<{ output_message_id: string }[]>`
-    update runs set status = 'interrupted', error = 'Interrupted by a server restart', finished_at = now() where status = 'running' returning output_message_id`;
+    update runs set status = 'interrupted', stop_reason = 'restart', error = 'Interrupted by a server restart', finished_at = now()
+    where status = 'running' returning output_message_id`;
   if (rows.length) {
     await sql`update messages set state = 'stopped', error = 'Interrupted by a server restart. Retry to answer again.', updated_at = now()
       where id in ${sql(rows.map((r) => r.output_message_id))}`;
     console.log(`nook: marked ${rows.length} interrupted run(s)`);
   }
+}
+
+/** graceful shutdown: refuse new work, save partial replies as interrupted, close the pool */
+export async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  for (const L of live.values()) {
+    try {
+      await sql.begin(async (tx) => {
+        await lockConversation(tx, L.workspaceId, L.conversationId, false);
+        const ok = await tx`update runs set status = 'interrupted', stop_reason = 'shutdown', error = 'Interrupted by a server restart', finished_at = now()
+          where id = ${L.runId} and status = 'running' returning id`;
+        if (ok.length) await tx`update messages set text = ${L.text}, thinking = ${L.thinking || null}, state = 'stopped',
+          error = 'Interrupted by a server restart. Retry to answer again.', updated_at = now() where id = ${L.msgId}`;
+      });
+    } catch { /* recoverInterrupted will catch it on next boot */ }
+    L.cancelled = true;
+    L.ac.abort();
+  }
+  await sql.end({ timeout: 5 });
 }
 
 export const isLive = (runId: string) => live.has(runId);

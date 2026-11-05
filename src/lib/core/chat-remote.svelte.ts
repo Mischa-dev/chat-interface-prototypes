@@ -1,5 +1,12 @@
 /* Server mode for the chat engine. The UI keeps reading the same state (threads, gens, queues…);
  * here we fill it from server snapshots + live events and turn user actions into API calls.
+ *
+ * Sync contract (docs/PLAN-v3.md §8):
+ *  - every (re)connect, including the first, resyncs the loaded conversations from snapshots;
+ *  - while a conversation's snapshot loads, its live events are buffered; afterwards only events
+ *    newer than the snapshot's cursor are applied (older ones are already in the snapshot);
+ *  - text deltas carry their end offset, so applying one twice or out of order can't garble text;
+ *  - generations are tracked by run id, so an old "finished" can't clear a newer reply.
  * Optimistic where it helps the feel (your message appears instantly), authoritative after. */
 import { api, ApiError, connectEvents, requestId, whenSignedOut, type ServerEvent, type Session } from './remote';
 import { models } from './models';
@@ -8,13 +15,14 @@ import { toast } from './toast.svelte';
 import { uid } from './util';
 import type { Effort, Model, Msg, Queued, SendMode, Speed, Thread } from './types';
 
-type ServerMsg = Msg & { error?: string; runId?: string };
-type Snapshot = { thread: Thread; run: { id: string; msgId: string | null; who: string; model: string } | null; queue: Queued[] };
+type ServerMsg = Msg & { error?: string; runId?: string; think?: string };
+type Snapshot = { cursor: number; boot: string; thread: Thread; run: { id: string; msgId: string | null; who: string; model: string } | null; queue: Queued[] };
+type Gen = { msgId: string | null; who: string; steer: boolean; model: string; runId?: string };
 
 /** the subset of the Chat class this bridge drives */
 export interface ChatState {
   threads: Thread[]; activeId: string; modelId: string; effort: Effort; speed: Speed;
-  drafts: Record<string, string>; gens: Record<string, { msgId: string | null; who: string; steer: boolean; model: string }>;
+  drafts: Record<string, string>; gens: Record<string, Gen>;
   queues: Record<string, Queued[]>; pending: unknown[]; replyTo: Msg | null; active: Thread;
   thread(id: string): Thread | undefined;
 }
@@ -25,6 +33,7 @@ const personaSystem = (agentId: string) => {
   if (!a) return undefined;
   return `You are ${a.name}${a.role ? `, ${a.role}` : ''}. ${a.bio}`.trim() + '\nReply as this persona, in a natural chat register.';
 };
+const splitThoughts = (raw: string) => raw.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
 
 export class RemoteBridge {
   status = $state<'live' | 'reconnecting'>('reconnecting');
@@ -32,9 +41,17 @@ export class RemoteBridge {
   smallModel = $state<string | null>(null);
   #c: ChatState;
   #loaded = new Set<string>();
+  /** raw thinking text per message: the exact buffer thinking deltas append to */
   #think: Record<string, string> = {};
   #resync = new Set<string>();
-  #pendingByReq = new Map<string, string>(); // requestId → optimistic message id
+  /** conversations whose snapshot is loading → their buffered live events */
+  #buffer = new Map<string, ServerEvent[]>();
+  /** load generation per conversation: an older snapshot response never overwrites a newer one */
+  #loadGen = new Map<string, number>();
+  #boot = '';
+  /** chats created on this device whose POST hasn't landed yet: sends wait for it */
+  #creating = new Map<string, Promise<unknown>>();
+  #disconnect: (() => void) | null = null;
 
   constructor(chat: ChatState, session: Session) {
     this.#c = chat;
@@ -58,9 +75,24 @@ export class RemoteBridge {
     const blank = c.threads.find((t) => t.kind === 'chat' && !t.messages.length);
     if (blank) c.activeId = blank.id;
     else this.newChat();
-    await this.load(c.activeId);
-    connectEvents((e) => this.apply(e), (s) => (this.status = s), (again) => { if (again) void this.resyncAll(); });
+    // connect first; the first hello triggers the initial snapshot load (so nothing slips between)
+    let first: () => void = () => {};
+    const ready = new Promise<void>((r) => (first = r));
+    this.#disconnect = connectEvents(
+      (e) => this.apply(e),
+      (s) => (this.status = s),
+      (boot) => {
+        const restarted = !!this.#boot && boot !== this.#boot;
+        this.#boot = boot;
+        void this.resyncAll(restarted).finally(first);
+      }
+    );
+    // if the stream is slow to open, still show the active chat
+    await Promise.race([ready, new Promise((r) => setTimeout(r, 4000))]);
+    if (!this.#loaded.has(c.activeId)) await this.load(c.activeId).catch(() => {});
   }
+
+  dispose() { this.#disconnect?.(); this.#disconnect = null; }
 
   async loadModels() {
     const r = await api<{ models: (Model & { defaultEffort?: Effort })[]; settings: { defaultModel?: string; smallModel?: string } }>('/api/models');
@@ -76,9 +108,11 @@ export class RemoteBridge {
   async loadList() {
     const list = await api<Thread[]>('/api/conversations');
     const c = this.#c;
-    // keep loaded threads' messages; everything else shows its preview until opened
-    const keep = new Map(c.threads.filter((t) => this.#loaded.has(t.id)).map((t) => [t.id, t.messages]));
-    c.threads = list.map((t) => ({ ...t, messages: keep.get(t.id) ?? t.messages }));
+    // keep loaded threads' messages and local-only new chats; everything else shows its preview
+    const keep = new Map(c.threads.filter((t) => this.#loaded.has(t.id)).map((t) => [t.id, t]));
+    const next = list.map((t) => { const k = keep.get(t.id); return k ? { ...t, messages: k.messages, unread: k.unread } : t; });
+    for (const [id, t] of keep) if (!next.some((x) => x.id === id) && this.#creating.has(id)) next.unshift(t);
+    c.threads = next;
   }
 
   async ensurePersonas() {
@@ -93,36 +127,58 @@ export class RemoteBridge {
     }
   }
 
-  /** authoritative state for one conversation */
+  /** authoritative state for one conversation; live events for it are buffered meanwhile */
   async load(id: string) {
+    const g = (this.#loadGen.get(id) ?? 0) + 1;
+    this.#loadGen.set(id, g);
+    if (!this.#buffer.has(id)) this.#buffer.set(id, []);
     let s: Snapshot;
-    try { s = await api<Snapshot>(`/api/conversations/${encodeURIComponent(id)}`); } catch (e) {
+    try {
+      s = await api<Snapshot>(`/api/conversations/${encodeURIComponent(id)}`);
+    } catch (e) {
+      if (this.#loadGen.get(id) === g) this.#buffer.delete(id);
       if (e instanceof ApiError && e.status === 404) return;
       throw e;
     }
+    if (this.#loadGen.get(id) !== g) return; // a newer load owns this conversation now
     const c = this.#c;
     const t = c.thread(id);
     // optimistic messages still waiting for the server survive a snapshot
     const pending = t ? t.messages.filter((m) => m.id.startsWith('tmp_')) : [];
-    const msgs = [...s.thread.messages, ...pending.filter((p) => !s.thread.messages.some((m) => m.text === p.text && m.author === 'me'))];
-    for (const m of msgs) if (m.thoughts) this.#think[m.id] = m.thoughts.join('\n\n');
+    const msgs: ServerMsg[] = [...(s.thread.messages as ServerMsg[]), ...pending.filter((p) => !s.thread.messages.some((m) => m.text === p.text && m.author === 'me'))];
+    for (const m of msgs) if (m.think != null) this.#think[m.id] = m.think;
     if (t) Object.assign(t, { ...s.thread, unread: t.unread, messages: msgs });
     else c.threads.unshift({ ...s.thread, messages: msgs });
-    if (s.run) c.gens[id] = { msgId: s.run.msgId, who: s.run.who, steer: false, model: s.run.model };
+    if (s.run) c.gens[id] = { msgId: s.run.msgId, who: s.run.who, steer: false, model: s.run.model, runId: s.run.id };
     else if (!pending.length) delete c.gens[id];
     c.queues[id] = s.queue;
     this.#loaded.add(id);
+    // replay what arrived while loading, skipping what the snapshot already contains
+    const buf = this.#buffer.get(id) ?? [];
+    this.#buffer.delete(id);
+    if (s.boot === this.#boot) for (const e of buf) if ((e.seq as number) > s.cursor) this.#applyNow(e);
   }
 
-  async resyncAll() {
+  async resyncAll(restarted = false) {
     try {
+      if (restarted) this.#buffer.clear();
       await this.loadList();
-      await Promise.all([...this.#loaded].filter((id) => this.#c.thread(id)).map((id) => this.load(id)));
-    } catch { /* next reconnect tries again */ }
+      const c = this.#c;
+      const ids = new Set([...this.#loaded].filter((id) => c.thread(id)));
+      ids.add(c.activeId);
+      await Promise.all([...ids].filter((id) => !this.#creating.has(id)).map((id) => this.load(id)));
+    } catch { /* the next reconnect tries again */ }
   }
 
   // ---- events --------------------------------------------------------------------
   apply(e: ServerEvent) {
+    const cid = e.conversationId as string | undefined;
+    // conversation-level list events apply now; per-conversation ones wait for a loading snapshot
+    if (cid && this.#buffer.has(cid) && !e.type.startsWith('conversation.')) { this.#buffer.get(cid)!.push(e); return; }
+    this.#applyNow(e);
+  }
+
+  #applyNow(e: ServerEvent) {
     const c = this.#c;
     const cid = e.conversationId as string | undefined;
     const t = cid ? c.thread(cid) : undefined;
@@ -138,6 +194,7 @@ export class RemoteBridge {
         if (!t) break;
         c.threads.splice(c.threads.indexOf(t), 1);
         delete c.gens[t.id];
+        this.#loaded.delete(t.id);
         if (c.activeId === t.id) this.newChat();
         break;
       }
@@ -158,7 +215,7 @@ export class RemoteBridge {
       case 'run.started': {
         if (!t) break;
         const r = e.run as { id: string; msgId: string; who: string; model: string };
-        c.gens[t.id] = { msgId: r.msgId, who: r.who, steer: false, model: r.model };
+        c.gens[t.id] = { msgId: r.msgId, who: r.who, steer: false, model: r.model, runId: r.id };
         break;
       }
       case 'delta': {
@@ -166,22 +223,25 @@ export class RemoteBridge {
         const m = t.messages.find((x) => x.id === e.messageId);
         if (!m) { this.#scheduleResync(t.id); break; }
         if (typeof e.thinking === 'string') {
-          const s = (this.#think[m.id] ?? '') + e.thinking;
-          this.#think[m.id] = s;
-          if (s.length !== e.tlen) { this.#scheduleResync(t.id); break; }
-          m.thoughts = s.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+          const have = this.#think[m.id] ?? '';
+          const end = e.tlen as number, start = end - e.thinking.length;
+          if (have.length === start) { this.#think[m.id] = have + e.thinking; m.thoughts = splitThoughts(this.#think[m.id]); }
+          else if (have.length < start) this.#scheduleResync(t.id); // missed something
+          // have.length >= end: already applied (e.g. contained in the snapshot)
         }
         if (typeof e.text === 'string') {
-          // a gap (missed event) means our copy is wrong: resync instead of showing garbled text
-          if (m.text.length + e.text.length !== e.len) { this.#scheduleResync(t.id); break; }
-          m.text += e.text;
+          const end = e.len as number, start = end - e.text.length;
+          if (m.text.length === start) m.text += e.text;
+          else if (m.text.length < start) { this.#scheduleResync(t.id); break; }
           if (e.state) m.state = e.state as Msg['state'];
         }
         break;
       }
       case 'run.finished': {
         if (!t) break;
-        delete c.gens[t.id];
+        const g = c.gens[t.id];
+        // only clear the generation this event is about (never a newer one)
+        if (g && (g.runId === e.runId || (!g.runId && g.msgId && g.msgId === (e.message as ServerMsg | undefined)?.id))) delete c.gens[t.id];
         const m = e.message as ServerMsg | undefined;
         if (m && this.#loaded.has(t.id)) this.#upsert(t, m);
         if (m && t.id !== c.activeId && e.status === 'completed') t.unread++;
@@ -194,7 +254,7 @@ export class RemoteBridge {
   }
 
   #upsert(t: Thread, m: ServerMsg) {
-    if (m.thoughts) this.#think[m.id] = m.thoughts.join('\n\n');
+    if (m.think != null) this.#think[m.id] = m.think;
     const i = t.messages.findIndex((x) => x.id === m.id);
     if (i >= 0) { Object.assign(t.messages[i], m); return; }
     // our own message coming back: replace the optimistic copy instead of duplicating it
@@ -206,7 +266,7 @@ export class RemoteBridge {
   #scheduleResync(id: string) {
     if (this.#resync.has(id)) return;
     this.#resync.add(id);
-    setTimeout(() => { this.#resync.delete(id); void this.load(id); }, 250);
+    setTimeout(() => { this.#resync.delete(id); void this.load(id).catch(() => {}); }, 250);
   }
 
   // ---- commands ------------------------------------------------------------------
@@ -233,37 +293,45 @@ export class RemoteBridge {
     if (!busy || mode === 'interrupt') {
       tmpId = `tmp_${rid}`;
       th.messages.push({ id: tmpId, author: 'me', text: body, at: Date.now(), state: 'done' });
-      this.#pendingByReq.set(rid, tmpId);
       if (!busy) c.gens[th.id] = { msgId: null, who: th.kind === 'persona' ? th.members[0] : 'assistant', steer: false, model: c.modelId };
     }
+    const dropTmp = () => { if (!tmpId) return; const i = th.messages.findIndex((m) => m.id === tmpId); if (i >= 0) th.messages.splice(i, 1); };
     const cfg = this.#config(th);
-    void api(`/api/conversations/${encodeURIComponent(th.id)}/messages`, {
-      method: 'POST',
-      body: { requestId: rid, text: body, mode: mode === 'interrupt' ? 'interrupt' : busy ? 'queue' : 'send', ...cfg, ...(over?.effort ? { effort: over.effort } : {}) }
-    }).then((r) => {
-      const res = r as { status: string; message?: ServerMsg };
-      if (res.status === 'queued' && tmpId) {
-        // the server was busy after all: it's a queue card now, not a message
-        const i = th.messages.findIndex((m) => m.id === tmpId);
-        if (i >= 0) th.messages.splice(i, 1);
-        return;
-      }
-      if (res.message && tmpId) {
-        const i = th.messages.findIndex((m) => m.id === tmpId);
-        if (i >= 0) { if (th.messages.some((m) => m.id === res.message!.id)) th.messages.splice(i, 1); else th.messages[i] = res.message; }
-      }
-    }).catch((e: Error) => {
-      if (tmpId) { const i = th.messages.findIndex((m) => m.id === tmpId); if (i >= 0) th.messages.splice(i, 1); }
-      if (!busy) delete c.gens[th.id];
-      if (!c.drafts[th.id]) c.drafts[th.id] = t;
-      toast(e.message || 'Could not send');
-    }).finally(() => this.#pendingByReq.delete(rid));
+    void Promise.resolve(this.#creating.get(th.id))
+      .then(() => api<{ status: string; message?: ServerMsg; runId?: string }>(`/api/conversations/${encodeURIComponent(th.id)}/messages`, {
+        method: 'POST',
+        body: { requestId: rid, text: body, mode: mode === 'interrupt' ? 'interrupt' : busy ? 'queue' : 'send', ...cfg, ...(over?.effort ? { effort: over.effort } : {}) }
+      }))
+      .then((res) => {
+        if (res.status === 'queued') {
+          // the server was busy after all: it's a queue card now, not a message; resync the busy state
+          dropTmp();
+          if (!busy) void this.load(th.id).catch(() => {});
+          return;
+        }
+        if (res.message && tmpId) {
+          const i = th.messages.findIndex((m) => m.id === tmpId);
+          if (i >= 0) { if (th.messages.some((m) => m.id === res.message!.id)) th.messages.splice(i, 1); else th.messages[i] = res.message; }
+        }
+        const g = c.gens[th.id];
+        if (res.runId && g && !g.runId) g.runId = res.runId;
+      })
+      .catch((e: Error) => {
+        dropTmp();
+        if (!busy && !c.gens[th.id]?.runId) delete c.gens[th.id];
+        if (!c.drafts[th.id]) c.drafts[th.id] = t;
+        toast(e.message || 'Could not send');
+      });
     return true;
   }
 
-  stop() { void api(`/api/conversations/${encodeURIComponent(this.#c.activeId)}/stop`, { method: 'POST' }).catch((e) => toast(e.message)); }
+  stop() {
+    const id = this.#c.activeId;
+    const runId = this.#c.gens[id]?.runId;
+    void api(`/api/conversations/${encodeURIComponent(id)}/stop`, { method: 'POST', body: runId ? { runId } : {} }).catch((e) => toast(e.message));
+  }
 
-  select(id: string) { if (!this.#loaded.has(id)) void this.load(id).catch((e) => toast(e.message)); }
+  select(id: string) { if (!this.#loaded.has(id) && !this.#creating.has(id)) void this.load(id).catch((e) => toast(e.message)); }
 
   newChat() {
     const c = this.#c;
@@ -273,7 +341,8 @@ export class RemoteBridge {
     c.threads.unshift({ id, kind: 'chat', title: 'New chat', members: [], messages: [], pinned: false, updatedAt: Date.now(), unread: 0 });
     c.activeId = id;
     this.#loaded.add(id);
-    void api('/api/conversations', { method: 'POST', body: { id, kind: 'chat' } }).catch((e) => toast(e.message));
+    const p = api('/api/conversations', { method: 'POST', body: { id, kind: 'chat' } }).catch((e) => toast(e.message)).finally(() => this.#creating.delete(id));
+    this.#creating.set(id, p);
   }
 
   removeThread(id: string) {
@@ -300,15 +369,15 @@ export class RemoteBridge {
     const list = c.queues[c.activeId] ?? [];
     const q = list.find((x) => x.id === id);
     c.queues[c.activeId] = list.filter((x) => x.id !== id);
-    void api(`/api/queue/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => { /* already delivered */ });
+    void api(`/api/queue/${encodeURIComponent(id)}`, { method: 'DELETE', retries: 0 }).catch(() => { void this.load(c.activeId).catch(() => {}); });
     return q;
   }
 
-  sendQueuedNow(id: string) { void api(`/api/queue/${encodeURIComponent(id)}/send-now`, { method: 'POST' }).catch((e) => toast(e.message)); }
+  sendQueuedNow(id: string) { void api(`/api/queue/${encodeURIComponent(id)}/send-now`, { method: 'POST', retries: 0 }).catch((e) => toast(e.message)); }
 
   regenerate(id: string) {
     const t = this.#c.active;
-    void api(`/api/messages/${encodeURIComponent(id)}/regenerate`, { method: 'POST', body: this.#config(t) }).catch((e) => toast(e.message));
+    void api(`/api/messages/${encodeURIComponent(id)}/regenerate`, { method: 'POST', body: { requestId: requestId(), ...this.#config(t) } }).catch((e) => toast(e.message));
   }
 
   remove(id: string) {

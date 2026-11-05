@@ -2,7 +2,7 @@ import { json, error } from '@sveltejs/kit';
 import { z } from 'zod';
 import { body } from '$lib/server/http';
 import { sql } from '$lib/server/db';
-import { stopRun } from '$lib/server/runs';
+import { removeMessage } from '$lib/server/runs';
 import { toMsg, type MsgRow } from '$lib/server/conversations';
 import { publish } from '$lib/server/bus';
 
@@ -18,11 +18,4 @@ export const PATCH = async ({ locals, params, request }) => {
 };
 
 /** hide a message (undo = POST …/restore); deleting the reply that is running stops it first */
-export const DELETE = async ({ locals, params }) => {
-  const [m] = await sql<MsgRow[]>`select * from messages where id = ${params.id} and workspace_id = ${locals.p.workspaceId}`;
-  if (!m) error(404, 'Message not found');
-  if (m.run_id) await stopRun(locals.p, m.run_id);
-  await sql`update messages set superseded_at = coalesce(superseded_at, now()) where id = ${m.id}`;
-  publish(locals.p.workspaceId, { type: 'message.removed', conversationId: m.conversation_id, messageId: m.id });
-  return json({ ok: true });
-};
+export const DELETE = async ({ locals, params }) => json(await removeMessage(locals.p, params.id));

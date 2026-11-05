@@ -2,6 +2,9 @@
  * Every query is scoped by the caller's workspace. */
 import { sql } from './db';
 import type { Principal } from './auth';
+import { currentSeq, BOOT } from './bus';
+
+const SNAPSHOT_LIMIT = 400;
 
 export interface MsgRow {
   id: string; conversation_id: string; role: 'user' | 'assistant' | 'system'; author: string; text: string; thinking: string | null;
@@ -17,6 +20,8 @@ export const toMsg = (m: MsgRow) => ({
   at: new Date(m.created_at).getTime(),
   state: m.state,
   thoughts: m.thinking ? m.thinking.split(/\n{2,}/).map((s) => s.trim()).filter(Boolean) : undefined,
+  /** raw thinking text: the exact buffer streamed deltas append to */
+  think: m.thinking ?? undefined,
   modelId: m.model_id ?? undefined,
   delivery: m.delivery ?? undefined,
   reactions: m.reactions?.length ? m.reactions : undefined,
@@ -50,16 +55,21 @@ export async function getConversation(p: Principal, id: string) {
   return c ?? null;
 }
 
-/** full state of one conversation: messages, the active run, and its queue */
+/** full state of one conversation: messages, the active run, and its queue. `cursor` is the event
+ * sequence read *before* the queries, so every later event is newer than (or already in) this state */
 export async function snapshot(p: Principal, id: string) {
+  const cursor = currentSeq(p.workspaceId);
   const c = await getConversation(p, id);
   if (!c) return null;
-  const msgs = await sql<MsgRow[]>`select * from messages where conversation_id = ${id} and workspace_id = ${p.workspaceId} and superseded_at is null order by seq`;
+  const recent = await sql<MsgRow[]>`select * from messages where conversation_id = ${id} and workspace_id = ${p.workspaceId} and superseded_at is null order by seq desc limit ${SNAPSHOT_LIMIT + 1}`;
+  const hasMore = recent.length > SNAPSHOT_LIMIT;
+  const msgs = recent.slice(0, SNAPSHOT_LIMIT).reverse();
   const [run] = await sql<{ id: string; output_message_id: string | null; config: { author?: string; modelRef?: string } }[]>`
     select id, output_message_id, config from runs where conversation_id = ${id} and status = 'running'`;
   const queue = await sql<{ id: string; text: string; reason: string; config: Record<string, unknown> }[]>`
     select id, text, reason, config from pending_inputs where conversation_id = ${id} and workspace_id = ${p.workspaceId} order by created_at`;
   return {
+    cursor, boot: BOOT, hasMore,
     thread: toThread(c, msgs.map(toMsg)),
     run: run ? { id: run.id, msgId: run.output_message_id, who: run.config.author ?? 'assistant', model: run.config.modelRef ?? '' } : null,
     queue: queue.map((q) => ({ id: q.id, text: q.text, attachments: [], reason: q.reason, over: { effort: q.config.effort } }))

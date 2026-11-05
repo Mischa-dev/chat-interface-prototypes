@@ -3,7 +3,7 @@ import { assertConfig, config } from '$lib/server/config';
 import { migrate, waitForDb } from '$lib/server/db';
 import { checkMasterKey } from '$lib/server/crypto';
 import { authenticate, bootstrapOwner, sameOrigin } from '$lib/server/auth';
-import { recoverInterrupted } from '$lib/server/runs';
+import { recoverInterrupted, shutdown } from '$lib/server/runs';
 
 export const init: ServerInit = async () => {
   assertConfig();
@@ -12,6 +12,8 @@ export const init: ServerInit = async () => {
   await migrate();
   await bootstrapOwner();
   await recoverInterrupted();
+  // adapter-node emits this on SIGTERM/SIGINT once in-flight requests drain
+  process.once('sveltekit:shutdown' as never, () => { void shutdown(); });
   if (config.authMode === 'dev') console.warn('nook: DEV AUTH: every request is treated as the owner. Never expose this publicly.');
 };
 

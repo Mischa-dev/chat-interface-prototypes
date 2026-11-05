@@ -56,35 +56,42 @@ function signedOut() { onSignedOut(); }
 
 export type ServerEvent = { type: string; conversationId?: string; [k: string]: unknown };
 
-/** one SSE stream; `onOpen(reconnected)` lets the caller resync from a snapshot */
-export function connectEvents(onEvent: (e: ServerEvent) => void, onState: (s: 'live' | 'reconnecting') => void, onOpen: (reconnected: boolean) => void) {
+/** one SSE stream, at most one EventSource at a time. `onHello(boot)` fires on every (re)connect,
+ * including the first, so the caller always resyncs from snapshots before trusting live events. */
+export function connectEvents(onEvent: (e: ServerEvent) => void, onState: (s: 'live' | 'reconnecting') => void, onHello: (boot: string) => void) {
   let es: EventSource | null = null;
-  let opened = false;
   let closed = false;
   let retry = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
   const open = () => {
-    if (closed) return;
-    es = new EventSource('/api/events', { withCredentials: true });
-    es.onmessage = (m) => {
+    clearTimer();
+    if (closed || (es && es.readyState !== EventSource.CLOSED)) return;
+    const src = new EventSource('/api/events', { withCredentials: true });
+    es = src;
+    src.onmessage = (m) => {
+      if (src !== es) return; // a replaced source never delivers
       let e: ServerEvent;
       try { e = JSON.parse(m.data); } catch { return; }
-      if (e.type === 'hello') { retry = 0; onState('live'); onOpen(opened); opened = true; return; }
+      if (e.type === 'hello') { retry = 0; onState('live'); onHello(String(e.boot ?? '')); return; }
       onEvent(e);
     };
-    es.onerror = () => {
+    src.onerror = () => {
+      if (src !== es) return;
       onState('reconnecting');
       // EventSource retries by itself, but not after a hard failure (e.g. 401 from an expired login)
-      if (es?.readyState === EventSource.CLOSED) {
+      if (src.readyState === EventSource.CLOSED) {
         es = null;
-        setTimeout(open, Math.min(15_000, 1000 * 2 ** retry++));
+        clearTimer();
+        timer = setTimeout(open, Math.min(15_000, 1000 * 2 ** retry++));
       }
     };
   };
   open();
-  // phones: a backgrounded tab may hold a dead stream; reconnect when it comes back
+  // phones: a backgrounded tab may hold a dead stream; reconnect right away when it comes back
   const vis = () => { if (document.visibilityState === 'visible' && (!es || es.readyState === EventSource.CLOSED)) open(); };
   document.addEventListener('visibilitychange', vis);
-  return () => { closed = true; es?.close(); document.removeEventListener('visibilitychange', vis); };
+  return () => { closed = true; clearTimer(); es?.close(); es = null; document.removeEventListener('visibilitychange', vis); };
 }
 
 export const requestId = () => `r_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
