@@ -16,12 +16,14 @@ export class T3Client {
     if ((config.staleAfterMs ?? 45000) <= (config.heartbeatMs ?? 15000)) throw new T3Error('protocol', 'staleAfterMs must exceed heartbeatMs');
     this.config = { ...config }; this.runtime = runtime;
   }
-  private async call<T>(name: string, args: object, timeout = this.config.requestTimeoutMs ?? 15000): Promise<T> {
+  private async call<T>(name: string, args: object, timeout = this.config.requestTimeoutMs ?? 15000, signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted();
     if (this.closed) throw new T3Error('closed', 'T3 client closed');
     const session = this.session ??= (this.runtime.connectMcp ?? connectMcp)(this.config);
     try {
       const c = await session;
-      const value = await c.callTool({ name, arguments: args as JsonRecord }, { timeout });
+      signal?.throwIfAborted();
+      const value = await c.callTool({ name, arguments: args as JsonRecord }, { timeout, signal });
       if (!isRecord(value) || value.isError) throw new T3Error('tool', 'T3 MCP tool rejected the operation');
       let data = value.structuredContent;
       if (data === undefined && Array.isArray(value.content)) {
@@ -63,7 +65,7 @@ export class T3Client {
   async snapshot(threadId: string, signal?: AbortSignal): Promise<Snapshot> {
     return parseSnapshot(await rest(this.config, this.runtime, `/api/orchestration/threads/${encodeURIComponent(threadId)}/bounded`, 'GET', signal), threadId);
   }
-  async state(threadId: string) { return normalizeSnapshot(await this.snapshot(threadId)); }
+  async state(threadId: string, signal?: AbortSignal) { return normalizeSnapshot(await this.snapshot(threadId, signal)); }
   wait(input: WaitInput): Promise<WaitResult> {
     if (!Number.isFinite(input.timeoutMs) || input.timeoutMs < 0 || input.timeoutMs > 60000) throw new T3Error('protocol', 'Use a bounded wait timeout from 0 to 60000 ms');
     return this.call('t3_thread_wait', input, Math.max(this.config.requestTimeoutMs ?? 15000, input.timeoutMs + 5000));
@@ -73,12 +75,12 @@ export class T3Client {
     return this.call('t3_thread_interrupt', input);
   }
   /** Includes approvals, unlike the MCP question-only list. */
-  async listPendingRequests(threadId: string): Promise<PendingRequest[]> { return (await this.state(threadId)).pending; }
-  readQuestion(threadId: string, requestId: string): Promise<{ requestId: string; questions: import('./types.js').Question[]; [key: string]: unknown }> {
-    return this.call('t3_pending_request', { action: 'read', threadId, requestId });
+  async listPendingRequests(threadId: string, signal?: AbortSignal): Promise<PendingRequest[]> { return (await this.state(threadId, signal)).pending; }
+  readQuestion(threadId: string, requestId: string, signal?: AbortSignal): Promise<{ requestId: string; questions: import('./types.js').Question[]; [key: string]: unknown }> {
+    return this.call('t3_pending_request', { action: 'read', threadId, requestId }, undefined, signal);
   }
-  respondQuestion(input: { threadId: string; requestId: string; answers: Record<string, unknown> }): Promise<{ sequence: number }> {
-    return this.call('t3_pending_request', { action: 'respond', ...input });
+  respondQuestion(input: { threadId: string; requestId: string; answers: Record<string, unknown> }, signal?: AbortSignal): Promise<{ sequence: number }> {
+    return this.call('t3_pending_request', { action: 'respond', ...input }, undefined, signal);
   }
   async respondApproval(input: { threadId: string; requestId: string; commandId: string; decision: 'accept' | 'decline' }): Promise<{ sequence: number }> {
     if (!input.commandId) throw new T3Error('protocol', 'A persisted approval commandId is required');

@@ -79,6 +79,7 @@ export const anthropic: Adapter = {
     const { stream: _s, ...body } = params;
     const stream = client(cred).beta.messages.stream(body, { signal });
     for await (const ev of stream) {
+      if (ev.type === 'content_block_start' && ev.content_block.type === 'tool_use') yield {type:'tool-start'};
       if (ev.type === 'content_block_delta') {
         if (ev.delta.type === 'text_delta') yield { type: 'text', delta: ev.delta.text };
         else if (ev.delta.type === 'thinking_delta') yield { type: 'thinking', delta: ev.delta.thinking };

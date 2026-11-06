@@ -162,7 +162,7 @@
             {:else if m.state === 'thinking' && !m.text}<span class="dots" aria-label="Thinking"><i></i><i></i><i></i></span>
             {:else}<Markdown text={m.text} streaming={m.state === 'streaming'} />{/if}
           {/if}
-          {#if m.error}<span class="stopped err" role="status">{m.error}</span>{:else if m.state === 'stopped'}<span class="stopped">Stopped</span>{/if}
+          {#if m.error}<span class="stopped err" role="status">{m.error}</span>{:else if m.state === 'stopped'}<span class="stopped">{m.delivery === 'steered' ? 'Steered' : 'Stopped'}</span>{/if}
           {#key burst}{#if burst}<span class="burst" aria-hidden="true"><Icon name="heart" size={40} stroke={1.5} /></span>{/if}{/key}
         </div>
         {#if m.artifact}<ArtifactCard {m} />{/if}

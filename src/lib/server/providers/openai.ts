@@ -89,6 +89,7 @@ export const openai: Adapter = {
     let final: OpenAI.Responses.Response | null = null;
     let refusal = '';
     for await (const ev of stream) {
+      if (ev.type === 'response.output_item.added' && ev.item.type === 'function_call') yield {type:'tool-start'};
       if (ev.type === 'response.output_text.delta') yield { type: 'text', delta: ev.delta };
       else if (ev.type === 'response.refusal.delta') { refusal += ev.delta; yield { type: 'text', delta: ev.delta }; }
       else if (ev.type === 'response.reasoning_summary_text.delta') yield { type: 'thinking', delta: ev.delta };

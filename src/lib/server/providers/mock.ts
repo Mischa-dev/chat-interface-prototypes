@@ -18,12 +18,18 @@ export const mock: Adapter = {
   ],
   async verify() {},
   async *generate(_cred, req: GenRequest, signal: AbortSignal): AsyncIterable<GenEvent> {
+    if (req.system?.startsWith('Summarize conversation data')) {
+      await sleep(150,signal);
+      yield {type:'text',delta:'Decisions, facts, tasks and artifacts (mock checkpoint):\n' + req.history.map(t=>t.text).join('\n').slice(-6000)};
+      yield {type:'done',stop:'end_turn',usage:{},native:null}; return;
+    }
     const last = [...req.history].reverse().find((t) => t.role === 'user')?.text ?? '';
     // test hook: "[[tool name {json}]]" in the user's message makes the mock call that tool once,
     // then answer with what the tool returned (exercises the real tool loop without API spend)
     const asked = [...last.matchAll(/\[\[tool ([\w.-]+)\s*(\{.*?\})?\]\]/g)].filter((m) => req.tools?.some((t) => t.name === m[1]));
     if (asked.length && !req.steps?.length) {
-      await sleep(30, signal);
+      yield {type:'tool-start'};
+      await sleep(req.model === 'mock-slow' ? 1000 : 30, signal);
       yield { type: 'text', delta: 'Let me check. ' };
       const calls = asked.map((m, i) => ({ id: `mock_call_${i}_${Date.now().toString(36)}`, name: m[1], input: m[2] ? JSON.parse(m[2]) : {} }));
       yield { type: 'done', stop: 'tool_use', usage: {}, native: { kind: 'mock', content: [] }, calls };

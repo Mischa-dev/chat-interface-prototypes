@@ -88,7 +88,8 @@ function messages(req: GenRequest): Message[] {
   const out: Message[] = req.system ? [{ role: 'system', content: req.system }] : [];
   for (const t of req.history) {
     if (t.role === 'assistant' && t.native?.kind === 'openai-compatible') {
-      out.push(...stepTurns(t.native.steps ?? []), t.native.content as Message);
+      out.push(...stepTurns(t.native.steps ?? []));
+      if (t.native.content && !Array.isArray(t.native.content)) out.push(t.native.content as Message);
       continue;
     }
     const content: unknown[] = t.text ? [{ type: 'text', text: t.text }] : [];
@@ -152,6 +153,7 @@ export const openaiCompatible: Adapter = {
           if (typeof d.content === 'string') { text += d.content; yield { type: 'text', delta: d.content }; }
           const r = d.reasoning_content ?? d.reasoning;
           if (typeof r === 'string') { reasoning += r; yield { type: 'thinking', delta: r }; }
+          if (d.tool_calls?.length) yield {type:'tool-start'};
           for (const t of d.tool_calls ?? []) {
             const old = calls.get(t.index) ?? { id: '', name: '', args: '' };
             old.id += t.id ?? ''; old.name += t.function?.name ?? ''; old.args += t.function?.arguments ?? '';

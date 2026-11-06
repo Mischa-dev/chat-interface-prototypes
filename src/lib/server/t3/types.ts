@@ -96,7 +96,7 @@ export interface WaitResult {
   resultRun?: { runId: string; status: RunStatus } | null;
 }
 export interface McpSession {
-  callTool(input: { name: string; arguments: JsonRecord }, options: { timeout: number }): Promise<unknown>;
+  callTool(input: { name: string; arguments: JsonRecord }, options: { timeout: number; signal?: AbortSignal }): Promise<unknown>;
   close(): Promise<void>;
 }
 export interface T3Config {

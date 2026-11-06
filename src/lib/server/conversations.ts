@@ -86,6 +86,6 @@ export async function queuedInputs(workspaceId: string, convId: string) {
       'thumb', case when a.kind = 'image' then 'url(/api/attachments/' || a.id || ')' else null end
     ) order by a.id) from attachments a where a.workspace_id = p.workspace_id
       and a.request_id = p.request_id and a.message_id is null), '[]') as attachments
-    from pending_inputs p where p.conversation_id = ${convId} and p.workspace_id = ${workspaceId} order by p.created_at`;
+    from pending_inputs p where p.conversation_id = ${convId} and p.workspace_id = ${workspaceId} order by (p.reason='steering') desc,p.created_at,p.id`;
   return rows.map(q => ({ id: q.id, text: q.text, attachments: q.attachments, reason: q.reason, over: { effort: q.config.effort } }));
 }

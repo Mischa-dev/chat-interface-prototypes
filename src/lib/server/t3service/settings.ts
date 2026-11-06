@@ -69,17 +69,28 @@ export async function projects(ws: string, all = false) {
  const allow = (await settings(ws)).data.projects;
  return (data.projects ?? []).filter(p=>all || allow.includes(p.id)).map(p=>({id:p.id,title:p.title ?? p.name ?? p.id}));
 }
-export async function notifyOwner(ws: string, conversationId: string, kind: 'question'|'finished'|'failure'|'test') {
+export async function notifyOwner(ws:string,conversationId:string,kind:'question'|'finished'|'failure'|'test',key?:string) {
+ if(kind==='test') return deliverNotice(ws,conversationId,kind);
+ await sql`insert into t3_notices(id,workspace_id,conversation_id,kind) values(${key ?? newId('t3notice')},${ws},${conversationId},${kind}) on conflict do nothing`;
+}
+async function deliverNotice(ws:string,conversationId:string,kind:'question'|'finished'|'failure'|'test',key?:string) {
  const s = await settings(ws,true);
  const bodies = {question:'A coding task needs your answer.',finished:'Your coding batch has finished.',failure:'A coding task needs attention.',test:'nook notifications are connected.'};
  // fan out to every configured channel: ntfy (if a topic is set) and home-screen Web Push
  // (the push module itself no-ops when push is disabled or nobody subscribed)
  await notify(ws,{title:'nook · Coding',body:bodies[kind],url:`${s.data.chatUrl}/?conversation=${encodeURIComponent(conversationId)}`},
- {ntfy: s.data.ntfyTopic ? {server:s.data.ntfyServer,topic:s.data.ntfyTopic,accessToken:s.secrets.ntfyToken} : undefined, webPush: true});
+ {deliveryKey:key,ntfy: s.data.ntfyTopic ? {server:s.data.ntfyServer,topic:s.data.ntfyTopic,accessToken:s.secrets.ntfyToken} : undefined, webPush: true});
 }
 
 /** Persona overrides inherit the workspace policy when absent. */
 export async function questionSettings(ws:string,conversationId:string) {
  const s=(await settings(ws)).data;const [c]=await sql<{members:string[]}[]>`select members from conversations where workspace_id=${ws} and id=${conversationId}`;
  return {questionPolicy:s.questionPolicy,instructions:s.instructions,...s.assistantPolicies?.[c?.members?.[0]]};
+}
+
+export async function flushNotices() {
+ const notices=await sql<{id:string;workspace_id:string;conversation_id:string;kind:'question'|'finished'|'failure'}[]>`select * from t3_notices where processed_at is null order by created_at limit 40`;
+ for(const n of notices) {
+   try {await deliverNotice(n.workspace_id,n.conversation_id,n.kind,n.id);await sql`update t3_notices set processed_at=now() where id=${n.id}`;} catch { /* per-channel retry ledger supplies the backoff and attempt bound */ }
+ }
 }

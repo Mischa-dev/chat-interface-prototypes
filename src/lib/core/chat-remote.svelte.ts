@@ -23,6 +23,7 @@ type Gen = { msgId: string | null; who: string; steer: boolean; model: string; r
 /** the subset of the Chat class this bridge drives */
 export interface ChatState {
   threads: Thread[]; activeId: string; modelId: string; effort: Effort; speed: Speed;
+  compactingIds: Record<string, true>;
   drafts: Record<string, string>; gens: Record<string, Gen>;
   queues: Record<string, Queued[]>; pendings: Record<string, Attachment[]>; pending: Attachment[]; replyTo: Msg | null; active: Thread;
   thread(id: string): Thread | undefined;
@@ -378,7 +379,7 @@ export class RemoteBridge {
     const reply = c.replyTo;
     const body = reply ? `> ${reply.text.split('\n')[0].slice(0, 90)}\n\n${t}` : t;
     c.replyTo = null; c.drafts[th.id] = '';
-    const busy = !!c.gens[th.id];
+    const busy = !!c.gens[th.id] || !!c.compactingIds[th.id];
     const rid = requestId();
     let tmpId: string | null = null;
     if (!busy || mode === 'interrupt') {
@@ -391,7 +392,7 @@ export class RemoteBridge {
     void Promise.resolve(this.#creating.get(th.id))
       .then(() => api<{ status: string; message?: ServerMsg; runId?: string }>(`/api/conversations/${encodeURIComponent(th.id)}/messages`, {
         method: 'POST',
-        body: { requestId: rid, text: body, attachmentIds: attachments.map((a) => a.id), mode: mode === 'interrupt' ? 'interrupt' : busy ? 'queue' : 'send', ...cfg, ...(over?.effort ? { effort: over.effort } : {}) }
+        body: { requestId: rid, text: body, attachmentIds: attachments.map((a) => a.id), mode: c.compactingIds[th.id] ? 'queue' : mode, ...cfg, ...(over?.effort ? { effort: over.effort } : {}) }
       }))
       .then((res) => {
         if (res.status === 'queued') {
@@ -510,6 +511,15 @@ export class RemoteBridge {
     if (!text.trim() || !t.messages.some((m) => m.id === id)) return false;
     void api(`/api/messages/${encodeURIComponent(id)}/edit`, { method: 'POST', body: { requestId: requestId(), text: text.trim(), ...this.#config(t) } }).catch((e) => toast(e.message));
     return true;
+  }
+
+  async compact() {
+    const c=this.#c, id=c.activeId;
+    if(c.compactingIds[id]) return;
+    c.compactingIds[id]=true;
+    try { await api(`/api/conversations/${encodeURIComponent(id)}/compact`,{method:'POST',retries:0}); }
+    catch(e) { toast((e as Error).message); }
+    finally { delete c.compactingIds[id]; }
   }
 
   notYet(what: string) { toast(`${what} isn't in the server version yet`); }

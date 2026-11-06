@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import postgres from 'postgres';
 import {writeFileSync} from 'node:fs';
-const base=process.env.NOOK_TEST_URL??'http://127.0.0.1:5201',fake='http://127.0.0.1:5211';
-const db=postgres('postgres://nook@127.0.0.1:5433/nook_t3');
+const base=process.env.NOOK_TEST_URL??'http://127.0.0.1:5201',fake=process.env.FAKE_T3_URL??'http://127.0.0.1:5211';
+const db=postgres(process.env.DATABASE_URL??'postgres://nook@127.0.0.1:5433/nook_t3');
 const evidence=[];const pass=s=>{console.log('PASS',s);evidence.push(s);};
 async function api(path,body){const r=await fetch(base+path,{method:body?'POST':'GET',headers:body?{'content-type':'application/json','origin':base}:{},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw new Error(`${r.status}: ${data.message}`);return data;}
 async function until(fn,label,ms=25000){const end=Date.now()+ms;while(Date.now()<end){const r=await fn();if(r)return r;await new Promise(r=>setTimeout(r,100));}throw new Error('Timed out: '+label);}
@@ -34,8 +34,8 @@ try{
  await until(async()=>{const [w]=await db`select * from t3_wakes where conversation_id=${cid} and notice like '%has a question%'`;return w;},'main model question wake');pass('instructions question wakes conversation model with standing instructions');
  await idle(cid);
  const request=(await api(`/api/t3/proposals/${p.id}`)).tasks.find(t=>t.id===q.id).pending[0];
- await send(cid,`[[tool t3_answer_question ${JSON.stringify({threadId:q.threadId,requestId:request.requestId,answers:{color:'BLUE'}})}]]`);await idle(cid);
- await until(async()=>{const [t]=await db`select status from t3_tasks where id=${q.id}`;return t.status==='done';},'question answer completion');pass('MOCK model answers exact pending question and logs answer on card');
+ await api('/api/t3/respond',{threadId:q.threadId,requestId:request.requestId,answers:{color:'BLUE'}});await idle(cid);
+ await until(async()=>{const [t]=await db`select status from t3_tasks where id=${q.id}`;return t.status==='done';},'question answer completion');pass('owner answers exact pending question and logs answer on card (ordinary model authority removed)');
  const approval=(await api(`/api/t3/proposals/${p.id}`)).tasks.find(t=>t.id===a.id).pending[0];
  const badBinding=await fetch(base+'/api/t3/respond',{method:'POST',headers:{'content-type':'application/json',origin:base},body:JSON.stringify({threadId:a.threadId,requestId:approval.requestId,requestBinding:'changed',decision:'accept'})});assert.equal(badBinding.status,409);pass('permission decisions reject a stale or changed request binding');
  await api('/api/t3/respond',{threadId:a.threadId,requestId:approval.requestId,requestBinding:approval.binding,decision:'decline'});pass('owner decline travels through connector websocket approval operation');

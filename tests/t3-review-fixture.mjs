@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+export async function fixture(){
+ assert.match(process.env.DATABASE_URL??'',/127\.0\.0\.1:5433\/nook_.*review/,'Use a fresh isolated review database');
+ const vite=await createServer({server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true,include:[]}});
+ const load=p=>vite.ssrLoadModule('/src/lib/server/'+p+'.ts');
+ const {sql,migrate}=await load('db');await migrate();
+ const id=p=>p+'_'+crypto.randomUUID().replaceAll('-','').slice(0,20);
+ const ws=id('ws'),cid=id('c'),uid=id('u'),mid=id('m'),rid=id('r'),pid=id('t3p'),tid=id('t3t'),thread=id('thread'),conn=id('conn');
+ await sql`insert into workspaces(id,name) values(${ws},'T3 review')`;
+ await sql`insert into users(id,email) values(${uid},${uid+'@example.com'})`;
+ await sql`insert into memberships(workspace_id,user_id,role) values(${ws},${uid},'owner')`;
+ await sql`insert into conversations(id,workspace_id) values(${cid},${ws})`;
+ await sql`insert into messages(id,workspace_id,conversation_id,role,author) values(${mid},${ws},${cid},'assistant','assistant')`;
+ await sql`insert into connections(id,workspace_id,kind,label,models) values(${conn},${ws},'mock','Review mock',${sql.json([{id:'mock-fast',name:'Mock',short:'Mock',caps:{effort:['low']}}])})`;
+ const cfg={modelRef:conn+':mock-fast',connectionId:conn,kind:'mock',model:'mock-fast',effort:'low',author:'assistant',maxTokens:1000,tools:[]};
+ await sql`insert into runs(id,workspace_id,conversation_id,output_message_id,status,config) values(${rid},${ws},${cid},${mid},'running',${sql.json(cfg)})`;
+ const policy={questionPolicy:'instructions',instructions:'OWNER_RULE_739: Never choose GREEN; ask me instead.'};
+ const p={workspaceId:ws,userId:uid,email:uid+'@example.com',role:'owner'};
+ const settings=await load('t3service/settings');await settings.saveSettings(p,{baseUrl:'http://127.0.0.1:5499',mcpToken:'fake-token-mcp-review',observeToken:'fake-token-observe-review',projects:['allowed'],...policy});
+ await sql`insert into t3_proposals(id,workspace_id,conversation_id,message_id,kind,arguments,status) values(${pid},${ws},${cid},${mid},'launch',${sql.json({project:'allowed',threads:[{title:'Review',brief:'Fake only'}]})},'approved')`;
+ await sql`insert into t3_tasks(id,workspace_id,conversation_id,proposal_id,project_id,thread_id,run_id,client_request_id,credential_id,base_url,arguments,status) values(${tid},${ws},${cid},${pid},'allowed',${thread},'fake-run',${id('launch')},${(await settings.settings(ws)).credentialId},'http://127.0.0.1:5499',${sql.json({projectId:'allowed',title:'Review',message:'Fake only'})},'done')`;
+ const ctx={workspaceId:ws,conversationId:cid,runId:rid,messageId:mid,modelRef:cfg.modelRef,signal:new AbortController().signal,addPart(){}};
+ const bind=async requestId=>{await sql`insert into t3_wakes(id,workspace_id,conversation_id,notice,config,status,run_id) values(${id('wake')},${ws},${cid},'Question',${sql.json({...cfg,wakeMode:'main',questionAuthority:{threadId:thread,requestId,policy}})},'running',${rid})`;};
+ const {T3Client}=await load('t3/index');
+ const tasks=await load('t3service/tasks');
+ await load('tools/index');
+ const registry=await load('tools/registry');
+ return {vite,load,sql,id,ws,cid,mid,rid,pid,tid,thread,p,ctx,cfg,policy,bind,T3Client,tasks,registry,settings,async close(){await sql.end({timeout:2});await vite.close();}};
+}

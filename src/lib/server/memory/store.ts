@@ -35,7 +35,7 @@ export async function conversation(tx: Tx | typeof sql, ws: string, id: string) 
   if (!c) throw new Error('Conversation not found');
   return c;
 }
-export async function blocked(tx: Tx, ws: string, text: string, sources: string[]) {
+export async function blocked(tx: Tx | typeof sql, ws: string, text: string, sources: string[]) {
   const markers = await tx<{ fingerprints: string[]; sources: string[] }[]>`select fingerprints,sources from memory_forget_markers where workspace_id=${ws}`;
   return markers.some(m => sources.some(s => m.sources.includes(s)) || overlaps(fingerprints(text), m.fingerprints));
 }

@@ -295,7 +295,7 @@ class Chat {
   #compactTok: Record<string, number> = {};
   #endCompact(id: string) { delete this.#compactTok[id]; delete this.compactingIds[id]; }
   async compact() {
-    if (this.remote) return this.remote.notYet('Compaction');
+    if (this.remote) return this.remote.compact();
     const th = this.active;
     if (this.compactingIds[th.id]) return;
     const tok = Math.random();

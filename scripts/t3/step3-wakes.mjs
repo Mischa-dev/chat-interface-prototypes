@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import postgres from 'postgres';
 import {writeFileSync} from 'node:fs';
-Object.assign(process.env,{DATABASE_URL:'postgres://nook@127.0.0.1:5433/nook_t3',AUTH_MODE:'dev',NOOK_ALLOW_DEV_AUTH:'1',OWNER_EMAIL:'owner@example.com',NOOK_MOCK_MODELS:'1'});
+Object.assign(process.env,{DATABASE_URL:process.env.DATABASE_URL??'postgres://nook@127.0.0.1:5433/nook_t3',AUTH_MODE:'dev',NOOK_ALLOW_DEV_AUTH:'1',OWNER_EMAIL:'owner@example.com',NOOK_MOCK_MODELS:'1'});
 const vite=await createServer({server:{middlewareMode:true,hmr:{port:24689}},appType:'custom'});
 const db=postgres(process.env.DATABASE_URL);const evidence=[];const pass=s=>{evidence.push(s);console.log('PASS',s);};
 async function until(fn,label){const end=Date.now()+30000;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,50));}throw new Error('Timed out: '+label);}

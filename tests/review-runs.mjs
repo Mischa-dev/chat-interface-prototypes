@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createServer as createVite } from 'vite';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
-assert(process.env.DATABASE_URL?.endsWith('/nook_runfix'));
+assert(/\/nook_runfix(?:_review_[a-z0-9_]+)?$/.test(process.env.DATABASE_URL??''));
 const mode = process.argv[2];
 const vite = await createVite({server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true,include:[]}});
 let sql, server;

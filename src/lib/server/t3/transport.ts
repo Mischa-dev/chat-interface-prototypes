@@ -32,7 +32,7 @@ export async function connectMcp(config: T3Config): Promise<McpSession> {
     throw safeError(error);
   }
   return {
-    callTool: (input, options) => client.callTool(input, undefined, { timeout: options.timeout }),
+    callTool: (input, options) => client.callTool(input, undefined, { timeout: options.timeout, signal: options.signal }),
     close: () => client.close()
   };
 }

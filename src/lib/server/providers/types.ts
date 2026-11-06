@@ -54,6 +54,7 @@ export interface GenRequest {
 export interface Usage { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; reasoning?: number }
 
 export type GenEvent =
+  | { type: 'tool-start' }
   | { type: 'thinking'; delta: string }
   | { type: 'text'; delta: string }
   | { type: 'done'; stop: string; usage: Usage; native: NativeReply | null; refusal?: string; calls?: ToolCall[] };

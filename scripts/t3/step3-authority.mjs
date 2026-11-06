@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import postgres from 'postgres';import {readFileSync,writeFileSync} from 'node:fs';
-const db=postgres('postgres://nook@127.0.0.1:5433/nook_t3'),base='http://127.0.0.1:5201';const f=JSON.parse(readFileSync('/tmp/nook-step3-fixtures.json'));
+const db=postgres(process.env.DATABASE_URL??'postgres://nook@127.0.0.1:5433/nook_t3'),base=process.env.NOOK_TEST_URL??'http://127.0.0.1:5201';const f=JSON.parse(readFileSync('/tmp/nook-step3-fixtures.json'));
 const evidence=[];const pass=s=>{console.log('PASS',s);evidence.push(s);};
 async function api(path,body){const r=await fetch(base+path,{method:body?'POST':'GET',headers:body?{'content-type':'application/json',origin:base}:{},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error('API '+r.status);return d;}
 async function until(fn){for(let i=0;i<400;i++){const r=await fn();if(r)return r;await new Promise(r=>setTimeout(r,100));}throw new Error('Timeout');}
@@ -11,7 +11,7 @@ try{
  const p=await proposeMessage(task.thread_id,'Approved new instructions '+Date.now());await Promise.all([api(`/api/t3/proposals/${p.id}`,{action:'approve'}),api(`/api/t3/proposals/${p.id}`,{action:'approve'})]);
  const [a]=await db`select * from t3_actions where request_id=${p.id}`;assert.equal(a.status,'done');assert.equal((await db`select * from t3_actions where request_id=${p.id}`).length,1);
  await until(async()=>{const [t]=await db`select * from t3_tasks where id=${task.id}`;return t.run_id!==task.run_id&&t.status==='running';});pass('new instructions require approval, send once, record new run ID, and restart the watch');
- await api('/api/t3/settings',{questionPolicy:'ask'});await fetch('http://127.0.0.1:5211/__test',{method:'POST',body:JSON.stringify({threadId:task.thread_id,kind:'question'})});
+ await api('/api/t3/settings',{questionPolicy:'ask'});await fetch((process.env.FAKE_T3_URL??'http://127.0.0.1:5211')+'/__test',{method:'POST',body:JSON.stringify({threadId:task.thread_id,kind:'question'})});
  const request=await until(async()=>{const v=await api(`/api/t3/proposals/${f.proposalId}`);return v.tasks.find(t=>t.id===task.id).pending.find(p=>p.kind==='question');});
  await idle();await api(`/api/conversations/${f.cid}/messages`,{requestId:crypto.randomUUID(),text:`[[tool t3_answer_question ${JSON.stringify({threadId:task.thread_id,requestId:request.requestId,answers:{color:'BLUE'}})}]]`});await idle();assert.equal((await db`select * from t3_actions where task_id=${task.id} and request_id=${request.requestId}`).length,0);pass('ask policy blocks model question responses before dispatch');
  await api('/api/t3/respond',{threadId:task.thread_id,requestId:request.requestId,answers:{color:'BLUE'}});pass('owner can answer a question under ask policy');
