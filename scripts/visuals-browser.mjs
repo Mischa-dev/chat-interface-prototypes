@@ -9,10 +9,13 @@ export default async function(page, { shot }) {
   const size = page.viewport().width < 600 ? 'phone' : 'desktop';
   const issues = [];
   page.on('pageerror', e => issues.push(e.message));
-  await page.waitForFunction(async () => { const { chat } = await import('/src/lib/core/chat.svelte.ts'); return !!chat.remote && chat.threads.length > 0; });
+  await page.waitForFunction(async () => { const { chat } = await import('/src/lib/core/chat.svelte.ts'); return chat.remote?.status === 'live' && chat.threads.length > 0; });
+  // the fixture conversation must be in the list (initial boot finished) before selecting it
+  await page.waitForFunction(async id => { const { chat } = await import('/src/lib/core/chat.svelte.ts'); return !!chat.thread(id); }, {}, fixture.conversationId);
   await page.evaluate(async id => { const { chat } = await import('/src/lib/core/chat.svelte.ts'); chat.select(id); }, fixture.conversationId);
   await page.waitForFunction(() => document.querySelectorAll('.artifact').length === 6);
-  await page.waitForFunction(() => [...document.querySelectorAll('.artifact .diagram, .artifact .chart')].every(el => el.dataset.ready === 'true'), { timeout: 60_000 });
+  // all four diagram/chart renderers must exist before checking readiness (an empty list is vacuously "ready")
+  await page.waitForFunction(() => { const els = [...document.querySelectorAll('.artifact .diagram, .artifact .chart')]; return els.length >= 4 && els.every(el => el.dataset.ready === 'true'); }, { timeout: 60_000 });
   assert.equal(await page.$$eval('.artifact [data-failed="true"]', els => els.length), 0, 'All five kinds rendered');
   assert.match(await page.$eval('.artifact .diagram svg', el => el.textContent), /Question/);
   assert.notEqual(await page.$eval('.artifact .diagram .node rect', el => getComputedStyle(el).stroke), 'none', 'Themed diagram strokes survive sanitization');
